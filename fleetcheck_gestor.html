@@ -1144,6 +1144,7 @@ tbody td.text-primary { color: var(--text); font-weight: 500; }
         <div class="table-header"><div style="display:flex;gap:6px;">
           <button id="mot-aba-btn-mot" onclick="_motSetAbaConsol('mot')" style="padding:7px 14px;border:1px solid #388bfd;border-radius:8px;background:rgba(56,139,253,0.15);color:var(--text);cursor:pointer;font-weight:700;font-size:14px;">Consolidado por motorista</button>
           <button id="mot-aba-btn-vei" onclick="_motSetAbaConsol('vei')" style="padding:7px 14px;border:1px solid var(--border2);border-radius:8px;background:none;color:var(--text3);cursor:pointer;font-weight:700;font-size:14px;">Consolidado por veículo</button></div><div style="display:flex;align-items:center;gap:12px;"><div id="mot-contagem" style="font-size:13px;color:var(--text3);"></div><button onclick="exportarConsolidadoAtivo()" title="Exportar a tabela em Excel" style="background:none;border:1px solid #2ea043;color:#2ea043;border-radius:8px;cursor:pointer;padding:5px 12px;font-size:13px;font-weight:600;">📊 Exportar Excel</button></div></div>
+        <div id="mot-aviso-vft" style="padding:0 16px;"></div>
         <div id="mot-wrap-mot"><table id="mot-tabela"><thead></thead><tbody></tbody></table></div>
         <div id="mot-wrap-vei" style="display:none;"><table id="mot-tabela-vei"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
       </div>
@@ -10644,6 +10645,97 @@ window.exportarKmRota = function exportarKmRota() {
   showToast('✔ Tabela exportada.');
 };
 
+// Faturamento = peso × VFT$ da rota (cadastro de minas), igual ao Volume Analítico. Viagem sem VFT cadastrado fica de fora e é sinalizada.
+const _motMoeda = (n) => n == null ? '—' : 'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const _motFatTitulo = (semVft) => semVft > 0 ? `${semVft} viagem(ns) sem VFT$ cadastrado na rota — não entraram no faturamento` : 'Peso × VFT$ da rota';
+// ── Viagens sem VFT$: lista por rota/dia/veículo/motorista, com cadastro direto do VFT$ ──
+let _motSemEscopo = { tipo: 'all', chave: '' };
+let _motSemGrupos = [];
+function _motSemVftViagens(esc) {
+  const out = [];
+  _motLinhas.forEach(l => {
+    if (esc.tipo === 'mot' && l.nome !== esc.chave) return;
+    if (esc.tipo === 'vei' && l.placa !== esc.chave) return;
+    (l.semLista || []).forEach(v => out.push({ iso: l.dia, placa: l.placa, nome: l.nome, ori: v.ori, dst: v.dst, peso: v.peso }));
+  });
+  return out;
+}
+function _motSemVftGrupos(esc) {
+  const g = {};
+  _motSemVftViagens(esc).forEach(v => {
+    const k = _chaveRota(v.ori, v.dst);
+    const o = g[k] || (g[k] = { ori: v.ori, dst: v.dst, viagens: [], placas: new Set(), motoristas: new Set(), peso: 0 });
+    o.viagens.push(v); o.placas.add(v.placa); o.motoristas.add(v.nome); o.peso += v.peso;
+  });
+  _motSemGrupos = Object.values(g).sort((a, b) => b.viagens.length - a.viagens.length);
+  return _motSemGrupos;
+}
+function _motMinaDaRota(g) {
+  const k = _chaveRota(g.ori, g.dst);
+  return (_minasCadastro || []).find(m => _chaveRota(m.origem, m.destino) === k) || null;
+}
+window.abrirMotSemVft = function abrirMotSemVft(tipo, chave) {
+  if (window.event) window.event.stopPropagation();
+  _motSemEscopo = { tipo: tipo || 'all', chave: chave || '' };
+  _motRenderSemVft();
+  document.getElementById('mot-modal-caixa').style.maxWidth = '980px';
+  document.getElementById('mot-modal').style.display = 'flex';
+};
+window._motToggleSemVg = function _motToggleSemVg(i) { const el = document.getElementById('mot-semvg-' + i); if (el) el.style.display = el.style.display === 'none' ? '' : 'none'; };
+function _motRenderSemVft() {
+  const esc = _motSemEscopo, grupos = _motSemVftGrupos(esc);
+  const total = grupos.reduce((s, g) => s + g.viagens.length, 0);
+  const quem = esc.tipo === 'all' ? 'no período' : esc.tipo === 'mot' ? `de ${esc.chave}` : `do veículo ${esc.chave}`;
+  document.getElementById('mot-modal-titulo').textContent = '⚠ Viagens sem VFT$ cadastrado';
+  document.getElementById('mot-modal-sub').textContent = `${total} viagem(ns) ${quem} em ${grupos.length} rota(s) — informe o VFT$ (R$/t) para entrarem no faturamento`;
+  const corpo = document.getElementById('mot-modal-corpo');
+  if (!grupos.length) { corpo.innerHTML = '<div style="padding:30px;text-align:center;color:#2ea043;">✔ Todas as viagens têm VFT$ cadastrado.</div>'; return; }
+  const f0 = (n) => n.toLocaleString('pt-BR', { maximumFractionDigits: 0 });
+  corpo.innerHTML = grupos.map((g, i) => {
+    const mina = _motMinaDaRota(g);
+    const acao = mina
+      ? `<input type="number" step="0.01" min="0" id="mot-vft-in-${i}" placeholder="VFT$ R$/t" class="filter-input" style="width:110px;"><button onclick="_motSalvarVft(${i})" style="background:#2ea043;border:none;color:#fff;border-radius:8px;cursor:pointer;padding:6px 12px;font-size:13px;font-weight:600;">Salvar VFT$</button>`
+      : `<button onclick="_motCadastrarMinaVft(${i})" style="background:none;border:1px solid #388bfd;color:#388bfd;border-radius:8px;cursor:pointer;padding:6px 12px;font-size:13px;font-weight:600;">Cadastrar mina</button>`;
+    const ord = g.viagens.slice().sort((a, b) => b.iso.localeCompare(a.iso) || a.placa.localeCompare(b.placa));
+    const lin = ord.slice(0, 300).map(v => `<tr><td>${_motDataCel(v.iso)}</td><td>${_motEsc(v.placa)}</td><td>${_motEsc(_nomeESobrenome(v.nome))}</td><td>${v.peso ? _motFmt(v.peso) + ' t' : '—'}</td></tr>`).join('');
+    return `<div style="border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-bottom:10px;">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div style="flex:1;min-width:240px;"><div style="font-weight:700;font-size:14px;">${_motEsc(g.ori || '(sem origem)')} → ${_motEsc(g.dst || '—')}</div>
+          <div style="font-size:12.5px;color:var(--text3);">${g.viagens.length} viagem(ns) · ${g.placas.size} veículo(s) · ${g.motoristas.size} motorista(s) · ${f0(g.peso)} t · ${mina ? 'rota cadastrada, falta o VFT$' : 'rota não cadastrada em Minas'}</div></div>
+        <button onclick="_motToggleSemVg(${i})" style="background:none;border:1px solid var(--border2);color:var(--text2);border-radius:8px;cursor:pointer;padding:5px 10px;font-size:12.5px;">ver dias</button>
+        ${acao}</div>
+      <div id="mot-semvg-${i}" style="display:none;margin-top:10px;max-height:240px;overflow:auto;"><table style="width:100%;font-size:12.5px;"><thead><tr><th>DATA</th><th>VEÍCULO</th><th>MOTORISTA</th><th>PESO</th></tr></thead><tbody>${lin}</tbody></table>${ord.length > 300 ? `<div style="font-size:11px;color:var(--text3);">mostrando 300 de ${ord.length}</div>` : ''}</div></div>`;
+  }).join('');
+}
+window._motSalvarVft = async function _motSalvarVft(i) {
+  const g = _motSemGrupos[i]; if (!g) return;
+  const raw = document.getElementById('mot-vft-in-' + i).value, vft = parseFloat(raw);
+  if (raw === '' || isNaN(vft) || vft < 0) { showToast('✖ Informe um VFT$ válido.'); return; }
+  const mina = _motMinaDaRota(g);
+  if (!mina) { showToast('✖ Rota não encontrada no cadastro de minas.'); return; }
+  try {
+    await setDoc(doc(db, 'minas_cadastro', mina.id), { vft }, { merge: true });
+    showToast(`✔ VFT$ de ${g.ori} → ${g.dst} salvo: R$ ${vft.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/t.`);
+    _vftCadastroCache = null;
+    await _carregarMinas();
+    await renderGestaoMotoristas();      // recalcula faturamento e avisos
+    if (document.getElementById('mot-modal').style.display === 'flex') _motRenderSemVft();
+  } catch (err) { console.error('Erro ao salvar VFT$:', err); showToast('✖ Erro ao salvar: ' + err.message); }
+};
+window._motCadastrarMinaVft = function _motCadastrarMinaVft(i) {
+  const g = _motSemGrupos[i]; if (!g) return;
+  fecharMotoristaModal();
+  abrirFormMina(null);
+  document.getElementById('mina-form-origem').value = g.ori;
+  const sel = document.getElementById('mina-form-destino');
+  if (Array.from(sel.options).some(o => o.value === g.dst)) sel.value = g.dst;
+};
+function _motRenderAvisoVft() {
+  const el = document.getElementById('mot-aviso-vft'); if (!el) return;
+  const n = _motSemVftViagens({ tipo: 'all' }).length;
+  el.innerHTML = n > 0 ? `<a href="#" onclick="abrirMotSemVft('all');return false;" style="display:inline-block;margin:0 0 10px;color:#d29922;text-decoration:underline;font-weight:600;font-size:13.5px;">⚠ ${n} viagem(ns) sem VFT$ cadastrado em ${_motSemVftGrupos({ tipo: 'all' }).length} rota(s) — clique para ver rota e dia e regularizar</a>` : '';
+}
+
 // ── Consolidado por veículo (aba ao lado do consolidado por motorista) ──
 let _motAbaConsol = 'mot';
 let _motResumoVeic = [];
@@ -10659,7 +10751,8 @@ window._motSetAbaConsol = function _motSetAbaConsol(aba) {
 function _motRenderTabelaVeiculos() {
   const por = {};
   _motLinhas.forEach(l => {
-    const g = por[l.placa] || (por[l.placa] = { placa: l.placa, fr: l.fr, tipo: l.tipo, ehCavalo: l.ehCavalo, motoristas: new Set(), dias: new Set(), prog: 0, real: 0, progCam: 0, vol: 0, fora: 0, kmAbast: 0, litros: 0, litrosPeso: 0, volPeso: 0, manutVg: 0, nTrips: 0, somaTrips: 0, abastDias: new Set() });
+    const g = por[l.placa] || (por[l.placa] = { placa: l.placa, fr: l.fr, tipo: l.tipo, ehCavalo: l.ehCavalo, motoristas: new Set(), dias: new Set(), prog: 0, real: 0, progCam: 0, vol: 0, fora: 0, kmAbast: 0, litros: 0, litrosPeso: 0, volPeso: 0, manutVg: 0, nTrips: 0, somaTrips: 0, abastDias: new Set(), fat: 0, temFat: false, semVft: 0 });
+    g.fat += l.fat; g.semVft += l.semVft; if (l.temFat) g.temFat = true;
     g.motoristas.add(l.nome); g.dias.add(l.dia); g.prog += l.prog; g.real += l.real; g.vol += l.vol;
     if (!l.ehCavalo) g.progCam += l.prog;
     if (l.status === 'fora') g.fora++;
@@ -10678,30 +10771,31 @@ function _motRenderTabelaVeiculos() {
     kml: g.litros > 0 ? g.kmAbast / g.litros : null,
     lpt: g.volPeso > 0 ? g.litrosPeso / g.volPeso : null,
     km: g.litros > 0 ? g.kmAbast : null,
-    manut: g.progCam > 0 ? g.manutVg / g.progCam * 100 : null
+    manut: g.progCam > 0 ? g.manutVg / g.progCam * 100 : null,
+    fat: g.temFat ? g.fat : null, semVft: g.semVft
   })).sort((a, b) => b.vol - a.vol || a.placa.localeCompare(b.placa));
   const tbl = document.getElementById('mot-tabela-vei');
   if (!tbl) return;
-  const th = [['PLACA', 'Veículo'], ['TIPO', 'Tipo do veículo'], ['MOT.', 'Motoristas que conduziram'], ['DIAS', 'Dias em operação'], ['VG PR.', 'Viagens programadas'], ['VG RE.', 'Viagens realizadas'], ['AD%', 'Aderência'], ['VOL.', 'Volume carregado (t)'], ['PM', 'Peso médio por viagem (t)'], ['KM/L', 'Consumo km/L'], ['L/t', 'Litros por tonelada (menor = melhor)'], ['KM', 'KM rodado (abastecimentos)'], ['MANUT%', 'Perda por manutenção'], ['FORA', 'Dias fora de operação']];
+  const th = [['PLACA', 'Veículo'], ['TIPO', 'Tipo do veículo'], ['MOT.', 'Motoristas que conduziram'], ['DIAS', 'Dias em operação'], ['VG PR.', 'Viagens programadas'], ['VG RE.', 'Viagens realizadas'], ['AD%', 'Aderência'], ['VOL.', 'Volume carregado (t)'], ['FATUR.', 'Faturamento = peso × VFT$ da rota'], ['PM', 'Peso médio por viagem (t)'], ['KM/L', 'Consumo km/L'], ['L/t', 'Litros por tonelada (menor = melhor)'], ['KM', 'KM rodado (abastecimentos)'], ['MANUT%', 'Perda por manutenção'], ['FORA', 'Dias fora de operação']];
   tbl.querySelector('thead').innerHTML = '<tr>' + th.map(t => `<th title="${t[1]}">${t[0]}</th>`).join('') + '</tr>';
   const f = (v, c) => v === null || v === undefined ? '—' : _motFmt(v, c);
   tbl.querySelector('tbody').innerHTML = _motResumoVeic.length === 0
-    ? '<tr><td colspan="14" style="text-align:center;padding:30px;color:var(--text3);">Nenhum veículo escalado nesse período.</td></tr>'
+    ? '<tr><td colspan="15" style="text-align:center;padding:30px;color:var(--text3);">Nenhum veículo escalado nesse período.</td></tr>'
     : _motResumoVeic.map(v => `<tr><td style="font-weight:600;">${v.fr ? _motEsc(v.fr) + ' · ' : ''}${_motEsc(v.placa)}</td><td>${v.tipo ? `<span style="font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;border:1px solid var(--border2);color:var(--text2);">${_motEsc(String(v.tipo).toUpperCase())}</span>` : '—'}</td>
       <td>${v.motoristas}</td><td>${v.dias}</td><td>${v.prog}</td><td>${v.real}</td>
       <td style="font-weight:700;color:${v.ad === null ? 'var(--text3)' : _motCorAd(v.ad)};">${v.ad === null ? '—' : _motFmt(v.ad, 1) + '%'}</td>
-      <td style="font-family:'DM Mono',monospace;">${v.ehCavalo ? '—' : _motFmt(v.vol)}</td><td style="font-family:'DM Mono',monospace;">${f(v.pm)}</td><td>${f(v.kml)}</td><td>${f(v.lpt)}</td>
+      <td style="font-family:'DM Mono',monospace;">${v.ehCavalo ? '—' : _motFmt(v.vol)}</td><td style="font-family:'DM Mono',monospace;color:${v.fat === null ? 'var(--text3)' : '#2ea043'};" title="${_motEsc(_motFatTitulo(v.semVft))}">${_motMoeda(v.fat)}${v.semVft > 0 ? ` <a href="#" data-placa="${_motEsc(v.placa)}" onclick="abrirMotSemVft('vei', this.dataset.placa);return false;" style="color:#d29922;font-weight:700;text-decoration:none;" title="Clique para ver as rotas e os dias sem VFT$">⚠</a>` : ''}</td><td style="font-family:'DM Mono',monospace;">${f(v.pm)}</td><td>${f(v.kml)}</td><td>${f(v.lpt)}</td>
       <td style="font-family:'DM Mono',monospace;">${v.km === null ? '—' : _motFmt(v.km, 0)}</td><td>${v.manut === null ? '—' : _motFmt(v.manut, 1) + '%'}</td><td>${v.fora}</td></tr>`).join('');
-  const tot = _motResumoVeic.reduce((a, v) => ({ prog: a.prog + v.prog, real: a.real + v.real, vol: a.vol + (v.ehCavalo ? 0 : v.vol) }), { prog: 0, real: 0, vol: 0 });
+  const tot = _motResumoVeic.reduce((a, v) => ({ prog: a.prog + v.prog, real: a.real + v.real, vol: a.vol + (v.ehCavalo ? 0 : v.vol), fat: a.fat + (v.fat || 0), temFat: a.temFat || v.fat !== null }), { prog: 0, real: 0, vol: 0, fat: 0, temFat: false });
   const est = 'font-weight:700;background:var(--bg3);border-top:2px solid var(--border);';
-  tbl.querySelector('tfoot').innerHTML = _motResumoVeic.length === 0 ? '' : `<tr><td style="${est}">TOTAL (${_motResumoVeic.length} veículos)</td><td style="${est}"></td><td style="${est}"></td><td style="${est}"></td><td style="${est}">${tot.prog}</td><td style="${est}">${tot.real}</td><td style="${est}color:${tot.prog > 0 ? _motCorAd(tot.real / tot.prog * 100) : 'var(--text3)'};">${tot.prog > 0 ? _motFmt(tot.real / tot.prog * 100, 1) + '%' : '—'}</td><td style="${est}">${_motFmt(tot.vol)}</td><td style="${est}" colspan="6"></td></tr>`;
+  tbl.querySelector('tfoot').innerHTML = _motResumoVeic.length === 0 ? '' : `<tr><td style="${est}">TOTAL (${_motResumoVeic.length} veículos)</td><td style="${est}"></td><td style="${est}"></td><td style="${est}"></td><td style="${est}">${tot.prog}</td><td style="${est}">${tot.real}</td><td style="${est}color:${tot.prog > 0 ? _motCorAd(tot.real / tot.prog * 100) : 'var(--text3)'};">${tot.prog > 0 ? _motFmt(tot.real / tot.prog * 100, 1) + '%' : '—'}</td><td style="${est}">${_motFmt(tot.vol)}</td><td style="${est}color:#2ea043;">${tot.temFat ? _motMoeda(tot.fat) : '—'}</td><td style="${est}" colspan="6"></td></tr>`;
   _tornarTabelaOrdenavel(tbl);
 }
 window.exportarConsolidadoAtivo = function exportarConsolidadoAtivo() {
   if (_motAbaConsol === 'mot') return exportarMotoristasConsolidado();
   if (!_motResumoVeic.length) { showToast('✖ Nada pra exportar nesse período.'); return; }
   const n = (v, c = 2) => v === null || v === undefined ? '' : Math.round(v * Math.pow(10, c)) / Math.pow(10, c);
-  const dados = _motResumoVeic.map(v => ({ 'Frota': v.fr || '', 'Placa': v.placa, 'Tipo': v.tipo ? String(v.tipo).toUpperCase() : '', 'Motoristas': v.motoristas, 'Dias': v.dias, 'Viagens Programadas': v.prog, 'Viagens Realizadas': v.real, 'Aderência %': n(v.ad, 1), 'Volume (t)': v.ehCavalo ? '' : n(v.vol), 'Peso Médio (t)': n(v.pm), 'KM/L': n(v.kml), 'L/t': n(v.lpt), 'KM Rodado': n(v.km, 0), 'Manutenção %': n(v.manut, 1), 'Dias Fora de Operação': v.fora }));
+  const dados = _motResumoVeic.map(v => ({ 'Frota': v.fr || '', 'Placa': v.placa, 'Tipo': v.tipo ? String(v.tipo).toUpperCase() : '', 'Motoristas': v.motoristas, 'Dias': v.dias, 'Viagens Programadas': v.prog, 'Viagens Realizadas': v.real, 'Aderência %': n(v.ad, 1), 'Volume (t)': v.ehCavalo ? '' : n(v.vol), 'Faturamento (R$)': n(v.fat), 'Peso Médio (t)': n(v.pm), 'KM/L': n(v.kml), 'L/t': n(v.lpt), 'KM Rodado': n(v.km, 0), 'Manutenção %': n(v.manut, 1), 'Dias Fora de Operação': v.fora }));
   const ws = XLSX.utils.json_to_sheet(dados);
   ws['!cols'] = Object.keys(dados[0]).map(k => ({ wch: Math.max(10, k.length + 2) }));
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Consolidado veículo');
@@ -10730,6 +10824,7 @@ window.renderGestaoMotoristas = async function renderGestaoMotoristas(recarregar
     const dias = Object.keys(_motProgDiasCache).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= ini && d <= fim && _motProgDiasCache[d].motoristas && Object.keys(_motProgDiasCache[d].motoristas).length > 0).sort();
     const volumes = await Promise.all(dias.map(_motCarregarVolumeDia));
 
+    const vftMapa = await _obterVftPorRota();
     const linhas = [];
     dias.forEach((dia, i) => {
       const dados = _motProgDiasCache[dia];
@@ -10745,7 +10840,7 @@ window.renderGestaoMotoristas = async function renderGestaoMotoristas(recarregar
         if (volViagens) {
           const doVeic = volViagens.filter(v => (v.placa||'').toString().trim().toUpperCase() === placa.toString().trim().toUpperCase());
           real = doVeic.length; vol = doVeic.reduce((s,v) => s + (Number(v.peso)||0), 0); fonte = 'base';
-          trips = doVeic.map(v => ({ peso: Number(v.peso)||0, rota: v.origem && v.destino ? `${v.origem} → ${v.destino}` : '', est: false }));
+          trips = doVeic.map(v => ({ peso: Number(v.peso)||0, rota: v.origem && v.destino ? `${v.origem} → ${v.destino}` : '', est: false, ori: v.origem, dst: v.destino }));
         } else if (a) {
           vol = manual * (Number(a.pesoMedio)||0);
           trips = Array.from({ length: manual }, () => ({ peso: Number(a.pesoMedio)||0, rota: '', est: true })); // sem base: usa o peso médio da programação (estimado)
@@ -10761,7 +10856,10 @@ window.renderGestaoMotoristas = async function renderGestaoMotoristas(recarregar
         const km = abOk ? Number(ab.kmFinal) - Number(ab.kmInicial) : 0;
         const litros = abOk ? Number(ab.litros) : 0;
         if (ehCavalo) { vol = 0; trips = []; }
-        linhas.push({ trips,
+        // Faturamento do dia: só viagens com origem/destino reais da base de volume
+        let fat = 0, temFat = false, semVft = 0; const semLista = [];
+        trips.forEach(t => { if (t.est || !(t.peso > 0)) return; const v = (t.ori && t.dst) ? vftMapa[_chaveRota(t.ori, t.dst)] : null; if (v != null) { fat += t.peso * v; temFat = true; } else { semVft++; semLista.push({ ori: t.ori || '', dst: t.dst || '', peso: t.peso }); } });
+        linhas.push({ trips, fat, temFat, semVft, semLista,
           dia, nome, placa, ehCavalo, fr: a ? (a.fr||'') : '', rota: a && a.origem && a.destino ? `${a.origem} → ${a.destino}` : '—',
           prog, real, vol, status: a ? (a.status||'') : '', fonte, km, litros, temAbast: !!abOk, manutVg, manutVol,
           tipo: a ? (a.tipo2||'') : '', ofensor: a && a.justificativa ? (a.justificativa.ofensor||'') : '', tipoOf: a && a.justificativa ? (a.justificativa.tipoOfensor||'') : ''
@@ -10783,7 +10881,8 @@ window.renderGestaoMotoristas = async function renderGestaoMotoristas(recarregar
 
     const por = {};
     linhas.forEach(l => {
-      const g = por[l.nome] || (por[l.nome] = { progCam: 0, realCam: 0, progCav: 0, realCav: 0, nome: l.nome, dias: new Set(), placas: new Set(), prog: 0, real: 0, vol: 0, fora: 0, kmAbast: 0, litros: 0, manutVg: 0, manutVol: 0, litrosPeso: 0, volPeso: 0, porDia: {}, nTrips: 0, exc: 0, acima: 0, trips: [] });
+      const g = por[l.nome] || (por[l.nome] = { progCam: 0, realCam: 0, progCav: 0, realCav: 0, nome: l.nome, dias: new Set(), placas: new Set(), prog: 0, real: 0, vol: 0, fora: 0, kmAbast: 0, litros: 0, manutVg: 0, manutVol: 0, litrosPeso: 0, volPeso: 0, porDia: {}, nTrips: 0, exc: 0, acima: 0, trips: [], fat: 0, temFat: false, semVft: 0 });
+      g.fat += l.fat; g.semVft += l.semVft; if (l.temFat) g.temFat = true;
       if (l.ehCavalo) { g.progCav += l.prog; g.realCav += l.real; } else { g.progCam += l.prog; g.realCam += l.real; }
       g.dias.add(l.dia); g.placas.add(l.placa); g.prog += l.prog; g.real += l.real; g.vol += l.vol;
       if (l.status === 'fora') g.fora++;
@@ -10808,7 +10907,7 @@ window.renderGestaoMotoristas = async function renderGestaoMotoristas(recarregar
       adCam: g.progCam > 0 ? g.realCam / g.progCam * 100 : null, adCav: g.progCav > 0 ? g.realCav / g.progCav * 100 : null,
       litrosPeso: g.litrosPeso, volPeso: g.volPeso, lpt: g.volPeso > 0 ? g.litrosPeso / g.volPeso : null,
       pm: g.nTrips > 0 ? g.trips.reduce((s,t) => s + t.peso, 0) / g.nTrips : null, exc: g.exc, acima: g.acima, nTrips: g.nTrips, trips: g.trips,
-      diasOp: _motDiasOp.length,
+      diasOp: _motDiasOp.length, fat: g.temFat ? g.fat : null, semVft: g.semVft,
       dias100: Object.values(g.porDia).filter(d => d.prog > 0 && d.real >= d.prog).length,
       manutVg: g.manutVg, manutVol: g.manutVol,
       manut: g.progCam > 0 ? g.manutVg / g.progCam * 100 : null
@@ -10838,18 +10937,19 @@ window.renderGestaoMotoristas = async function renderGestaoMotoristas(recarregar
     _motRenderRanks();
 
     const tbl = document.getElementById('mot-tabela');
-    tbl.querySelector('thead').innerHTML = '<tr><th>MOTORISTA</th><th title="Dias de operação no período filtrado">D. OP.</th><th title="Dias em que o motorista foi escalado em algum veículo">D. ESC.</th><th title="Dias em que atingiu 100% de aderência">D. 100%</th><th title="Veículos conduzidos">VEÍC.</th><th title="Viagens programadas">VG PR.</th><th title="Viagens realizadas">VG RE.</th><th title="Aderência">AD%</th><th title="Volume (t)">VOL.</th><th title="Peso médio por viagem (t)">PM</th><th title="Consumo km/L">KM/L</th><th title="Litros por tonelada carregada (menor = melhor)">L/t</th><th title="KM rodado">KM</th><th title="Perda por manutenção">MANUT%</th><th title="Dias fora de operação">FORA</th></tr>';
+    tbl.querySelector('thead').innerHTML = '<tr><th>MOTORISTA</th><th title="Dias de operação no período filtrado">D. OP.</th><th title="Dias em que o motorista foi escalado em algum veículo">D. ESC.</th><th title="Dias em que atingiu 100% de aderência">D. 100%</th><th title="Veículos conduzidos">VEÍC.</th><th title="Viagens programadas">VG PR.</th><th title="Viagens realizadas">VG RE.</th><th title="Aderência">AD%</th><th title="Volume (t)">VOL.</th><th title="Faturamento = peso × VFT$ da rota">FATUR.</th><th title="Peso médio por viagem (t)">PM</th><th title="Consumo km/L">KM/L</th><th title="Litros por tonelada carregada (menor = melhor)">L/t</th><th title="KM rodado">KM</th><th title="Perda por manutenção">MANUT%</th><th title="Dias fora de operação">FORA</th></tr>';
     tbl.querySelector('tbody').innerHTML = _motResumo.length === 0
-      ? '<tr><td colspan="15" style="text-align:center;padding:30px;color:var(--text3);">Nenhum motorista escalado na Gestão do Dia nesse período.</td></tr>'
+      ? '<tr><td colspan="16" style="text-align:center;padding:30px;color:var(--text3);">Nenhum motorista escalado na Gestão do Dia nesse período.</td></tr>'
       : _motResumo.map(m => `<tr style="cursor:pointer;" onclick="abrirMotoristaModal(this.dataset.nome)" data-nome="${_motEsc(m.nome)}">
             <td style="font-weight:600;" title="${_motEsc(m.nome)}">${_motEsc(m.nome.trim().split(/\s+/).slice(0,2).join(' '))}</td><td style="text-align:center;">${m.diasOp}</td><td style="text-align:center;">${m.dias}</td><td style="text-align:center;font-weight:700;color:${m.dias100 > 0 ? '#2ea043' : 'var(--text3)'};">${m.dias100}</td><td style="text-align:center;">${m.veiculos}</td>
             <td style="text-align:center;">${m.prog}</td><td style="text-align:center;">${m.real}</td>
             <td style="text-align:center;font-weight:700;color:${_motCorAd(m.ad)};">${m.ad === null ? '—' : _motFmt(m.ad, 1) + '%'}</td>
-            <td style="text-align:center;font-family:'DM Mono',monospace;">${_motFmt(m.vol)}</td><td style="text-align:center;font-family:'DM Mono',monospace;" title="${m.pm === null ? '' : m.acima + ' de ' + m.nTrips + ' viagens acima de 20,5 t'}">${m.pm === null ? '—' : _motFmt(m.pm)}</td>
+            <td style="text-align:center;font-family:'DM Mono',monospace;">${_motFmt(m.vol)}</td><td style="text-align:center;font-family:'DM Mono',monospace;color:${m.fat === null ? 'var(--text3)' : '#2ea043'};" title="${_motEsc(_motFatTitulo(m.semVft))}">${_motMoeda(m.fat)}${m.semVft > 0 ? ` <a href="#" data-nome="${_motEsc(m.nome)}" onclick="event.stopPropagation();abrirMotSemVft('mot', this.dataset.nome);return false;" style="color:#d29922;font-weight:700;text-decoration:none;" title="Clique para ver as rotas e os dias sem VFT$">⚠</a>` : ''}</td><td style="text-align:center;font-family:'DM Mono',monospace;" title="${m.pm === null ? '' : m.acima + ' de ' + m.nTrips + ' viagens acima de 20,5 t'}">${m.pm === null ? '—' : _motFmt(m.pm)}</td>
             <td style="text-align:center;">${m.kml === null ? '—' : _motFmt(m.kml)}</td><td style="text-align:center;">${m.lpt === null ? '—' : _motFmt(m.lpt)}</td><td style="text-align:center;">${m.km === null ? '—' : _motFmt(m.km, 0)}</td>
             <td style="text-align:center;">${m.manut === null ? '—' : _motFmt(m.manut, 1) + '%'}</td><td style="text-align:center;">${m.fora}</td></tr>`).join('');
     _tornarTabelaOrdenavel(tbl);
     _motRenderTabelaVeiculos();
+    _motRenderAvisoVft();
   } catch (err) {
     console.error('Erro ao carregar Gestão de Motoristas:', err);
     kpis.innerHTML = '<div style="text-align:center;padding:30px;color:#f85149;">Erro ao carregar os dados.</div>';
@@ -11101,6 +11201,7 @@ window.exportarMotoristasConsolidado = function exportarMotoristasConsolidado() 
     'Viagens Realizadas': m.real,
     'Aderência %': n(m.ad),
     'Volume': m.vol,
+    'Faturamento (R$)': m.fat === null ? '' : Math.round(m.fat * 100) / 100,
     'Peso Médio (t)': m.pm === null ? '' : Math.round(m.pm * 100) / 100,
     'KM/L': n(m.kml),
     'L/t': n(m.lpt),
@@ -11109,7 +11210,7 @@ window.exportarMotoristasConsolidado = function exportarMotoristasConsolidado() 
     'Dias Fora de Operação': m.fora
   }));
   const ws = XLSX.utils.json_to_sheet(dados);
-  ws['!cols'] = [{wch:34},{wch:16},{wch:14},{wch:24},{wch:10},{wch:18},{wch:18},{wch:12},{wch:12},{wch:14},{wch:8},{wch:8},{wch:12},{wch:14},{wch:20}];
+  ws['!cols'] = [{wch:34},{wch:16},{wch:14},{wch:24},{wch:10},{wch:18},{wch:18},{wch:12},{wch:12},{wch:16},{wch:14},{wch:8},{wch:8},{wch:12},{wch:14},{wch:20}];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Consolidado');
   const ini = document.getElementById('mot-data-ini').value, fim = document.getElementById('mot-data-fim').value;
