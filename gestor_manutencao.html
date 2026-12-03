@@ -4022,7 +4022,9 @@ Responda SOMENTE com JSON válido, sem explicações:
     }
 
     const result = await response.json();
-    const text = result?.content?.[0]?.text || '';
+    // claude-opus-5-5 retorna bloco 'thinking' antes do texto — pega o item tipo 'text'
+    const textBlock = (result?.content || []).find(b => b.type === 'text');
+    const text = textBlock?.text || result?.content?.[0]?.text || '';
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error('Resposta sem JSON. Retorno: ' + text.substring(0,200));
     const dados = JSON.parse(jsonMatch[0]);
