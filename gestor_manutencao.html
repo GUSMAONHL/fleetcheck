@@ -9943,6 +9943,13 @@ let _pneuDados       = [];
 
 function _abrirImportarPneus() {
   document.getElementById('modal-par-tipo-ov').style.display = 'none';
+  // Carrega PDF.js se ainda não estiver disponível
+  if (!window.pdfjsLib) {
+    const s = document.createElement('script');
+    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; };
+    document.head.appendChild(s);
+  }
   const hoje = new Date();
   const yyyy = hoje.getFullYear();
   const mm   = String(hoje.getMonth()+1).padStart(2,'0');
@@ -10004,6 +10011,31 @@ function _pneuMostrarErro(msg) {
   el.textContent = msg; el.style.display = 'block';
 }
 
+// Renderiza uma página do PDF em base64 JPEG usando PDF.js
+async function _pneuRenderizarPagina(pdfDoc, pageNum) {
+  const page = await pdfDoc.getPage(pageNum);
+  const viewport = page.getViewport({ scale: 1.5 });
+  const canvas = document.createElement('canvas');
+  canvas.width = viewport.width;
+  canvas.height = viewport.height;
+  await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+  return dataUrl.split(',')[1]; // base64 sem prefixo
+}
+
+// Extrai JSON da resposta do Claude de forma robusta
+function _extrairJSON(text) {
+  const start = text.indexOf('{');
+  if (start === -1) return null;
+  let depth = 0, end = -1;
+  for (let i = start; i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
+  }
+  if (end === -1) return null;
+  try { return JSON.parse(text.slice(start, end + 1)); } catch(e) { return null; }
+}
+
 async function pneuAnalisar() {
   document.getElementById('pneu-erro').style.display = 'none';
   if (!_pneuImageBase64) { _pneuMostrarErro('Selecione uma imagem da folha de Pneus.'); return; }
@@ -10011,13 +10043,13 @@ async function pneuAnalisar() {
   if (!dataVal) { _pneuMostrarErro('Informe a data da verificação.'); return; }
 
   const btn = document.getElementById('pneu-btn-analisar');
-  btn.disabled = true; btn.textContent = '⏳ Analisando…';
+  btn.disabled = true;
 
-  const prompt = `Você está analisando uma folha de "Verificação de Pneus" da empresa Novo Horizonte Logística.
+  const prompt = `Você está analisando UMA PÁGINA de uma folha de "Verificação de Pneus" da empresa Novo Horizonte Logística.
 
 A folha tem uma tabela com as seguintes colunas:
 - Frota (número do veículo, ex: 1, 3, 5, 7...)
-- Placa (ex: GHJ6G65, RNV9E29...)
+- Placa (ex: GHJ6G65, RNV9E29...) e abaixo FROTA ou TERCEIRO
 - Para cada veículo há 3 linhas: "Nº a Fogo", "TDI > 1,6 mm", "Estrutura"
 - 12 colunas de posições de pneu:
   * Eixo Dianteiro: Esquerdo, Direito
@@ -10026,92 +10058,74 @@ A folha tem uma tabela com as seguintes colunas:
   * Eixo Truck: Esquerdo Externo, Esquerdo Interno, Direito Externo, Direito Interno
 - Número da Ordem de Serviço (OS) — coluna final
 
-Os valores possíveis nos campos são: OK, OE, SN, X, N/A (ou N/4), célula vazia.
+Valores possíveis: OK, OE, SN, X, N/A, ou vazio "".
+Leia com atenção a caligrafia manuscrita. Inclua apenas veículos com pelo menos uma célula preenchida.
+Se a página estiver em branco ou sem dados, retorne {"veiculos":[]}.
 
-Leia TODOS os veículos presentes na folha (pode ter várias páginas).
+Retorne SOMENTE JSON válido, sem texto antes ou depois:
+{"veiculos":[{"frota":"1","placa":"GHJ6G65","tipo":"FROTA","nfogo":{"diant_esq":"OK","diant_dir":"OK","quarto_esq":"OK","quarto_dir":"OK","trac_esq_ext":"OK","trac_esq_int":"OK","trac_dir_ext":"OK","trac_dir_int":"OK","truck_esq_ext":"OK","truck_esq_int":"OK","truck_dir_ext":"OK","truck_dir_int":"OK"},"tdi":{"diant_esq":"OK","diant_dir":"OK","quarto_esq":"OK","quarto_dir":"OK","trac_esq_ext":"OK","trac_esq_int":"OK","trac_dir_ext":"OK","trac_dir_int":"OK","truck_esq_ext":"OK","truck_esq_int":"OK","truck_dir_ext":"OK","truck_dir_int":"OK"},"estrutura":{"diant_esq":"OK","diant_dir":"OK","quarto_esq":"OK","quarto_dir":"OK","trac_esq_ext":"OK","trac_esq_int":"OK","trac_dir_ext":"OK","trac_dir_int":"OK","truck_esq_ext":"OK","truck_esq_int":"OK","truck_dir_ext":"OK","truck_dir_int":"OK"},"os":"","observacao":""}]}`;
 
-Retorne SOMENTE um JSON válido neste formato, sem texto antes ou depois:
-{
-  "veiculos": [
-    {
-      "frota": "1",
-      "placa": "GHJ6G65",
-      "tipo": "FROTA",
-      "nfogo": {
-        "diant_esq": "OK", "diant_dir": "OK",
-        "quarto_esq": "OK", "quarto_dir": "OK",
-        "trac_esq_ext": "OK", "trac_esq_int": "OK", "trac_dir_ext": "OK", "trac_dir_int": "OK",
-        "truck_esq_ext": "OK", "truck_esq_int": "OK", "truck_dir_ext": "OK", "truck_dir_int": "OK"
-      },
-      "tdi": {
-        "diant_esq": "OK", "diant_dir": "OK",
-        "quarto_esq": "OK", "quarto_dir": "OK",
-        "trac_esq_ext": "OK", "trac_esq_int": "OK", "trac_dir_ext": "OK", "trac_dir_int": "OK",
-        "truck_esq_ext": "OK", "truck_esq_int": "OK", "truck_dir_ext": "OK", "truck_dir_int": "OK"
-      },
-      "estrutura": {
-        "diant_esq": "OK", "diant_dir": "OK",
-        "quarto_esq": "OK", "quarto_dir": "OK",
-        "trac_esq_ext": "OK", "trac_esq_int": "OK", "trac_dir_ext": "OK", "trac_dir_int": "OK",
-        "truck_esq_ext": "OK", "truck_esq_int": "OK", "truck_dir_ext": "OK", "truck_dir_int": "OK"
-      },
-      "os": "",
-      "observacao": ""
-    }
-  ]
-}
-
-Notas:
-- Para célula vazia, use ""
-- Para N/A ou N/4, use "N/A"
-- Leia com atenção a caligrafia manuscrita: OK, OE, SN, X são os valores mais comuns
-- "tipo" é FROTA ou TERCEIRO conforme indicado abaixo da placa`;
+  const PROXY_URL = 'https://anthropic-proxy.gusmao-tora.workers.dev';
+  const todosVeiculos = [];
 
   try {
-    const PROXY_URL = 'https://anthropic-proxy.gusmao-tora.workers.dev';
-    let pneuContentBlock;
     if (_pneuImageMime === 'application/pdf') {
-      pneuContentBlock = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: _pneuImageBase64 } };
+      // PDF: renderiza página por página com PDF.js
+      const pdfjsLib = window.pdfjsLib;
+      if (!pdfjsLib) throw new Error('PDF.js ainda carregando. Aguarde 2 segundos e tente novamente.');
+
+      const pdfData = Uint8Array.from(atob(_pneuImageBase64), c => c.charCodeAt(0));
+      const pdfDoc = await pdfjsLib.getDocument({ data: pdfData }).promise;
+      const numPages = pdfDoc.numPages;
+
+      for (let pg = 1; pg <= numPages; pg++) {
+        btn.textContent = `⏳ Analisando página ${pg} de ${numPages}…`;
+        const imgB64 = await _pneuRenderizarPagina(pdfDoc, pg);
+        const response = await fetch(PROXY_URL, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            model: 'claude-opus-5-5',
+            max_tokens: 8192,
+            messages: [{ role: 'user', content: [
+              { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imgB64 } },
+              { type: 'text', text: prompt }
+            ]}]
+          })
+        });
+        if (!response.ok) { const e = await response.json().catch(()=>({})); throw new Error((e?.error?.message||response.statusText)+` (${response.status})`); }
+        const result = await response.json();
+        const textBlock = (result?.content||[]).find(b=>b.type==='text');
+        const text = textBlock?.text || '';
+        const dados = _extrairJSON(text);
+        if (dados?.veiculos?.length) todosVeiculos.push(...dados.veiculos);
+      }
     } else {
+      // Imagem única
+      btn.textContent = '⏳ Analisando…';
       let mt = _pneuImageMime;
       if (!['image/jpeg','image/png','image/gif','image/webp'].includes(mt)) mt = 'image/jpeg';
-      pneuContentBlock = { type: 'image', source: { type: 'base64', media_type: mt, data: _pneuImageBase64 } };
+      const response = await fetch(PROXY_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-opus-5-5',
+          max_tokens: 8192,
+          messages: [{ role: 'user', content: [
+            { type: 'image', source: { type: 'base64', media_type: mt, data: _pneuImageBase64 } },
+            { type: 'text', text: prompt }
+          ]}]
+        })
+      });
+      if (!response.ok) { const e = await response.json().catch(()=>({})); throw new Error((e?.error?.message||response.statusText)+` (${response.status})`); }
+      const result = await response.json();
+      const textBlock = (result?.content||[]).find(b=>b.type==='text');
+      const dados = _extrairJSON(textBlock?.text||'');
+      if (dados?.veiculos?.length) todosVeiculos.push(...dados.veiculos);
     }
 
-    const response = await fetch(PROXY_URL, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        model: 'claude-opus-5-5',
-        max_tokens: 32000,
-        messages: [{ role: 'user', content: [ pneuContentBlock, { type: 'text', text: prompt } ] }]
-      })
-    });
-
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error((err?.error?.message || response.statusText) + ` (${response.status})`);
-    }
-
-    const result = await response.json();
-    const textBlock = (result?.content || []).find(b => b.type === 'text');
-    const text = textBlock?.text || result?.content?.[0]?.text || '';
-
-    // Extrai o JSON — funciona mesmo se o bloco ```json não foi fechado (resposta truncada)
-    let dados = null;
-    const start = text.indexOf('{');
-    if (start !== -1) {
-      let depth = 0, end = -1;
-      for (let i = start; i < text.length; i++) {
-        if (text[i] === '{') depth++;
-        else if (text[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
-      }
-      if (end !== -1) { try { dados = JSON.parse(text.slice(start, end + 1)); } catch(e3) {} }
-    }
-    if (!dados) throw new Error('Resposta sem JSON válido. Retorno: ' + text.substring(0,300));
-    if (!dados.veiculos || !dados.veiculos.length) throw new Error('Nenhum veículo encontrado na imagem.');
-
-    _pneuDados = dados.veiculos;
+    if (!todosVeiculos.length) throw new Error('Nenhum veículo encontrado na imagem.');
+    _pneuDados = todosVeiculos;
     _pneuMostrarConfirmacao();
 
   } catch(e) {
