@@ -1678,6 +1678,12 @@ const app = initializeApp({
 });
 const db = getFirestore(app);
 signInAnonymously(getAuth(app)).catch(console.error);
+// Expõe Firestore para scripts não-module (pneuGravar, etc.)
+window._db = db;
+window._writeBatch = writeBatch;
+window._doc = doc;
+window._collection = collection;
+window._serverTimestamp = serverTimestamp;
 
 let FROTA = [];
 let TERCEIRO = [];
@@ -4142,14 +4148,14 @@ async function parGravar() {
   btn.textContent = '⏳ Gravando…';
 
   try {
-    let gravados = 0;
+    // Monta lista de docs
+    const docsFreio = [];
     for (let idx = 0; idx < _parDados.length; idx++) {
       const chk = document.getElementById(`par-chk-${idx}`);
       if (!chk || !chk.checked) continue;
       const v = _parDados[idx];
       const placa = nfrMap[parseInt(v.nfr)];
       if (!placa) continue;
-
       const eixos = [
         { eixo: 'Dianteiro', posicao: 'Direito',  val: v.dianteiro_d },
         { eixo: 'Dianteiro', posicao: 'Esquerdo', val: v.dianteiro_e },
@@ -4160,7 +4166,6 @@ async function parGravar() {
         { eixo: 'Truck',     posicao: 'Direito',  val: v.truck_d },
         { eixo: 'Truck',     posicao: 'Esquerdo', val: v.truck_e },
       ].filter(e => e.val && e.val !== 'na');
-
       let totalOk = 0, totalSubstituir = 0;
       const itens = eixos.map(e => {
         const status = e.val === 'nok' ? 'substituir' : 'ok';
@@ -4168,16 +4173,22 @@ async function parGravar() {
         return { secao: 'Freios', eixo: e.eixo, posicao: e.posicao, item: 'Lona de freio', status };
       });
       if (v.observacao) itens.push({ secao: 'Observação', eixo: '', posicao: '', item: v.observacao, status: 'obs' });
-
-      const docId = `${placa}_${dataBR.replace(/\//g,'-')}_freios_par_${idx}`;
-      await setDoc(doc(db, 'manutencao_corretiva', docId), {
+      docsFreio.push({ id: `${placa}_${dataBR.replace(/\//g,'-')}_freios_par_${idx}`, data: {
         placa, nfr: parseInt(v.nfr)||0,
         dataFormatada: dataBR, dataISO: dataVal, timestamp,
         modulo: 'freios', secoesInspecionadas: ['Freios'],
         responsavel, totalOk, totalAtencao: 0, totalSubstituir,
         itens, observacao: v.observacao||'', origem: 'importacao_par'
-      });
-      gravados++;
+      }});
+    }
+    // Batch commit
+    let gravados = 0;
+    const CHUNK = 490;
+    for (let i = 0; i < docsFreio.length; i += CHUNK) {
+      const lote = writeBatch(db);
+      for (const d of docsFreio.slice(i, i + CHUNK)) { lote.set(doc(db, 'manutencao_corretiva', d.id), d.data); }
+      await lote.commit();
+      gravados += docsFreio.slice(i, i + CHUNK).length;
     }
     showToast(`PAR importado: ${gravados} veículo(s) gravado(s)!`);
     fecharImportarPAR();
@@ -4490,34 +4501,39 @@ async function suspGravar() {
   ];
 
   try {
-    let gravados = 0;
+    // Monta lista de docs
+    const docsSusp = [];
     for (let idx = 0; idx < _suspDados.length; idx++) {
       if (!document.getElementById(`susp-chk-${idx}`)?.checked) continue;
       const v = _suspDados[idx];
       const placaFolha = (v.placa||'').trim().toUpperCase();
       const placa = placaFolha || nfrMap[parseInt(v.nfr)] || '';
       if (!placa) continue;
-
       const itens = [];
       let totalOk = 0, totalSubstituir = 0;
       camposMeta.forEach(c => {
         const status = v[c.key] || 'na';
         if (status === 'na') return;
         const statusFmt = status === 'ok' ? 'ok' : 'substituir';
-        if (status === 'ok') totalOk++;
-        else totalSubstituir++;
+        if (status === 'ok') totalOk++; else totalSubstituir++;
         itens.push({ secao: c.secao, item: c.item, status: statusFmt });
       });
-
-      const docId = `${placa}_${dataBR.replace(/\//g,'-')}_suspensao_par_${idx}`;
-      await setDoc(doc(db, 'manutencao_corretiva', docId), {
+      docsSusp.push({ id: `${placa}_${dataBR.replace(/\//g,'-')}_suspensao_par_${idx}`, data: {
         placa, nfr: parseInt(v.nfr)||0,
         dataFormatada: dataBR, dataISO: dataVal, timestamp,
         modulo: 'suspensao', secoesInspecionadas: ['Suspensão','Transmissão'],
         responsavel, totalOk, totalAtencao: 0, totalSubstituir,
         itens, os: v.os||'', observacao: v.observacao||'', origem: 'importacao_par'
-      });
-      gravados++;
+      }});
+    }
+    // Batch commit
+    let gravados = 0;
+    const CHUNK = 490;
+    for (let i = 0; i < docsSusp.length; i += CHUNK) {
+      const lote = writeBatch(db);
+      for (const d of docsSusp.slice(i, i + CHUNK)) { lote.set(doc(db, 'manutencao_corretiva', d.id), d.data); }
+      await lote.commit();
+      gravados += docsSusp.slice(i, i + CHUNK).length;
     }
     showToast(`Suspensão importada: ${gravados} veículo(s) gravado(s)!`);
     fecharImportarSusp();
@@ -10202,37 +10218,43 @@ async function pneuGravar() {
   const responsavel = document.getElementById('pneu-responsavel').value.trim();
   const campos = ['diant_esq','diant_dir','quarto_esq','quarto_dir','trac_esq_ext','trac_esq_int','trac_dir_ext','trac_dir_int','truck_esq_ext','truck_esq_int','truck_dir_ext','truck_dir_int'];
 
-  const db = window._firestoreDb;
-  const { collection, doc, setDoc, serverTimestamp } = window._firestoreApi;
+  const db = window._db;
+  const collection = window._collection;
+  const doc = window._doc;
+  const writeBatch = window._writeBatch;
+  const serverTimestamp = window._serverTimestamp;
 
-  let ok = 0, erros = 0;
+  // Monta lista de docs a gravar
+  const docs = [];
   for (const cb of checkboxes) {
     const idx = parseInt(cb.dataset.pneuIdx);
     const v = _pneuDados[idx];
     const placa = (v.placa||'').trim().toUpperCase();
-    if (!placa) { erros++; continue; }
-    const docId = `${placa}_${dataBR.replace(/\//g,'-')}_pneus_par_${idx}`;
-    try {
-      await setDoc(doc(collection(db, 'manutencao_corretiva'), docId), {
-        placa,
-        frota: v.frota || '',
-        tipo_veiculo: v.tipo || '',
-        data: dataBR,
-        responsavel,
-        modulo: 'pneus',
-        secaoInspecionada: 'Verificação de Pneus',
-        origem: 'importacao_par',
-        os: v.os || '',
-        observacao: v.observacao || '',
-        nfogo: v.nfogo || {},
-        tdi: v.tdi || {},
-        estrutura: v.estrutura || {},
-        campos_inspecionados: campos,
-        criadoEm: serverTimestamp()
-      });
-      ok++;
-    } catch(e) { erros++; console.error('Erro pneu', placa, e); }
+    if (!placa) continue;
+    docs.push({ id: `${placa}_${dataBR.replace(/\//g,'-')}_pneus_par_${idx}`, data: {
+      placa, frota: v.frota||'', tipo_veiculo: v.tipo||'',
+      data: dataBR, responsavel,
+      modulo: 'pneus', secaoInspecionada: 'Verificação de Pneus', origem: 'importacao_par',
+      os: v.os||'', observacao: v.observacao||'',
+      nfogo: v.nfogo||{}, tdi: v.tdi||{}, estrutura: v.estrutura||{},
+      campos_inspecionados: campos, criadoEm: serverTimestamp()
+    }});
   }
+
+  // Firestore batch: máx 500 por lote
+  let ok = 0, erros = 0;
+  try {
+    const CHUNK = 490;
+    for (let i = 0; i < docs.length; i += CHUNK) {
+      const lote = writeBatch(db);
+      for (const d of docs.slice(i, i + CHUNK)) {
+        lote.set(doc(collection(db, 'manutencao_corretiva'), d.id), d.data);
+      }
+      await lote.commit();
+      ok += docs.slice(i, i + CHUNK).length;
+      btn.textContent = `⏳ Gravando… ${ok}/${docs.length}`;
+    }
+  } catch(e) { erros++; console.error('Erro batch pneus', e); }
 
   btn.disabled = false; btn.textContent = '✅ Gravar no Firebase';
   fecharImportarPneus();
