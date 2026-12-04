@@ -10231,12 +10231,19 @@ async function pneuGravar() {
     const v = _pneuDados[idx];
     const placa = (v.placa||'').trim().toUpperCase();
     if (!placa) continue;
+    // Calcula totais para statusDoc() funcionar no painel
+    const todosValores = [...Object.values(v.nfogo||{}), ...Object.values(v.tdi||{}), ...Object.values(v.estrutura||{})];
+    const totalSubstituir = todosValores.filter(x => x === 'SN' || x === 'SUBSTITUIR').length;
+    const totalAtencao    = todosValores.filter(x => x === 'AT' || x === 'ATENÇÃO' || x === 'ATENCAO').length;
+    const totalOk         = todosValores.filter(x => x === 'OK').length;
+    const timestamp = `${dataVal}T00:00:00`;
     docs.push({ id: `${placa}_${dataBR.replace(/\//g,'-')}_pneus_par_${idx}`, data: {
       placa, frota: v.frota||'', tipo_veiculo: v.tipo||'',
-      data: dataBR, responsavel,
-      modulo: 'pneus', secaoInspecionada: 'Verificação de Pneus', origem: 'importacao_par',
+      data: dataBR, dataFormatada: dataBR, dataISO: dataVal, timestamp, responsavel,
+      modulo: 'pneus', secoesInspecionadas: ['Pneus'], secaoInspecionada: 'Verificação de Pneus', origem: 'importacao_par',
       os: v.os||'', observacao: v.observacao||'',
       nfogo: v.nfogo||{}, tdi: v.tdi||{}, estrutura: v.estrutura||{},
+      totalOk, totalAtencao, totalSubstituir,
       campos_inspecionados: campos, criadoEm: serverTimestamp()
     }});
   }
