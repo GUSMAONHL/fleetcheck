@@ -577,10 +577,14 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
     <div class="topbar-title" id="page-title">Inspeções de Rampa</div>
     <div class="topbar-right">
       <div class="topbar-date" id="topbar-date"></div>
-      <button onclick="abrirImportarPAR()" style="display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:.5px solid #2a6a8a;background:var(--bg2);font-size:12px;font-weight:500;color:#2a7aaa;cursor:pointer;" title="Importar folha PAR por foto ou PDF">
+      <button onclick="abrirImportarPAR()" style="display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:.5px solid #2a6a8a;background:var(--bg2);font-size:12px;font-weight:500;color:#2a7aaa;cursor:pointer;" title="Importar folha PAR de freios por foto ou PDF">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        Importar Inspeção de Rampa
-</button>
+        Importar Freios
+      </button>
+      <button onclick="abrirImportarSusp()" style="display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:.5px solid #2a6a4a;background:var(--bg2);font-size:12px;font-weight:500;color:#2a8a5a;cursor:pointer;" title="Importar folha PAR de suspensão por foto ou PDF">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Importar Suspensão
+      </button>
       <button onclick="abrirResumoDia()" style="display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:.5px solid var(--border2);background:var(--bg2);font-size:12px;font-weight:500;color:var(--text2);cursor:pointer;">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/><line x1="8" y1="18" x2="12" y2="18"/></svg>
         Resumo do dia
@@ -3923,7 +3927,7 @@ window.parHandleDrop = parHandleDrop;
 function parHandleFile(f) {
   if (!f) return;
   if (f.size > 10 * 1024 * 1024) { _parMostrarErro('Arquivo muito grande. Máximo 10MB.'); return; }
-  _parImageMime = f.type || 'image/jpeg';
+  _parImageMime = f.type || (f.name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
   const reader = new FileReader();
   reader.onload = function(e) {
     const result = e.target.result;
@@ -3932,9 +3936,12 @@ function parHandleFile(f) {
       document.getElementById('par-preview-img').src = result;
       document.getElementById('par-preview-wrap').style.display = 'block';
     } else {
-      document.getElementById('par-preview-wrap').style.display = 'none';
+      // PDF: esconde img mas mostra nome com ícone
+      document.getElementById('par-preview-img').src = '';
+      document.getElementById('par-preview-wrap').style.display = 'block';
+      document.getElementById('par-preview-img').style.display = 'none';
     }
-    document.getElementById('par-preview-nome').textContent = f.name;
+    document.getElementById('par-preview-nome').textContent = '📄 ' + f.name + ' — pronto para análise';
     document.getElementById('par-dropzone').style.borderColor = 'var(--blue)';
   };
   reader.readAsDataURL(f);
@@ -3995,11 +4002,19 @@ Responda SOMENTE com JSON válido, sem explicações:
 }`;
 
   try {
-    let mediaType = _parImageMime;
-    if (!['image/jpeg','image/png','image/gif','image/webp'].includes(mediaType)) mediaType = 'image/jpeg';
-
     // Proxy Cloudflare Worker — evita bloqueio CORS do browser
     const PROXY_URL = 'https://anthropic-proxy.gusmao-tora.workers.dev';
+
+    // Monta o bloco de conteúdo correto: 'document' para PDF, 'image' para imagens
+    let contentBlock;
+    if (_parImageMime === 'application/pdf') {
+      contentBlock = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: _parImageBase64 } };
+    } else {
+      let mediaType = _parImageMime;
+      if (!['image/jpeg','image/png','image/gif','image/webp'].includes(mediaType)) mediaType = 'image/jpeg';
+      contentBlock = { type: 'image', source: { type: 'base64', media_type: mediaType, data: _parImageBase64 } };
+    }
+
     const response = await fetch(PROXY_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -4009,7 +4024,7 @@ Responda SOMENTE com JSON válido, sem explicações:
         messages: [{
           role: 'user',
           content: [
-            { type: 'image', source: { type: 'base64', media_type: mediaType, data: _parImageBase64 } },
+            contentBlock,
             { type: 'text', text: prompt }
           ]
         }]
@@ -4154,6 +4169,322 @@ async function parGravar() {
   }
 }
 window.parGravar = parGravar;
+
+// ══════════════════════════════════════════════════════════════
+//  IMPORTAR SUSPENSÃO — Inspeção Itens de Transmissão e Suspensão (PAR)
+// ══════════════════════════════════════════════════════════════
+
+let _suspImageBase64 = null;
+let _suspImageMime   = null;
+let _suspDados       = [];
+
+function abrirImportarSusp() {
+  const hoje = new Date();
+  const yyyy = hoje.getFullYear();
+  const mm   = String(hoje.getMonth()+1).padStart(2,'0');
+  const dd   = String(hoje.getDate()).padStart(2,'0');
+  document.getElementById('susp-data').value = `${yyyy}-${mm}-${dd}`;
+  document.getElementById('susp-responsavel').value = '';
+  document.getElementById('susp-erro').style.display = 'none';
+  document.getElementById('susp-preview-wrap').style.display = 'none';
+  document.getElementById('susp-step1').style.display = 'flex';
+  document.getElementById('susp-step2').style.display = 'none';
+  const btn = document.getElementById('susp-btn-analisar');
+  btn.disabled = false;
+  btn.textContent = '🔍 Analisar imagem';
+  _suspImageBase64 = null;
+  _suspImageMime   = null;
+  _suspDados       = [];
+  document.getElementById('modal-susp-ov').style.display = 'flex';
+}
+window.abrirImportarSusp = abrirImportarSusp;
+
+function fecharImportarSusp() {
+  document.getElementById('modal-susp-ov').style.display = 'none';
+}
+window.fecharImportarSusp = fecharImportarSusp;
+
+function suspHandleDrop(e) {
+  e.preventDefault();
+  document.getElementById('susp-dropzone').style.borderColor = '';
+  const f = e.dataTransfer.files[0];
+  if (f) suspHandleFile(f);
+}
+window.suspHandleDrop = suspHandleDrop;
+
+function suspHandleFile(f) {
+  if (!f) return;
+  if (f.size > 10 * 1024 * 1024) { _suspMostrarErro('Arquivo muito grande. Máximo 10MB.'); return; }
+  _suspImageMime = f.type || (f.name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const result = e.target.result;
+    _suspImageBase64 = result.split(',')[1];
+    if (_suspImageMime.startsWith('image/')) {
+      document.getElementById('susp-preview-img').src = result;
+      document.getElementById('susp-preview-img').style.display = '';
+      document.getElementById('susp-preview-wrap').style.display = 'block';
+    } else {
+      // PDF: esconde img mas mostra nome com ícone
+      document.getElementById('susp-preview-img').src = '';
+      document.getElementById('susp-preview-img').style.display = 'none';
+      document.getElementById('susp-preview-wrap').style.display = 'block';
+    }
+    document.getElementById('susp-preview-nome').textContent = '📄 ' + f.name + ' — pronto para análise';
+    document.getElementById('susp-dropzone').style.borderColor = '#2a8a5a';
+  };
+  reader.readAsDataURL(f);
+}
+window.suspHandleFile = suspHandleFile;
+
+function _suspMostrarErro(msg) {
+  const el = document.getElementById('susp-erro');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+async function suspAnalisar() {
+  document.getElementById('susp-erro').style.display = 'none';
+  if (!_suspImageBase64) { _suspMostrarErro('Selecione uma imagem da folha de Suspensão.'); return; }
+  const dataVal = document.getElementById('susp-data').value;
+  if (!dataVal) { _suspMostrarErro('Informe a data da inspeção.'); return; }
+
+  const btn = document.getElementById('susp-btn-analisar');
+  btn.disabled = true;
+  btn.textContent = '⏳ Analisando…';
+
+  const prompt = `Esta é uma folha de inspeção chamada "Inspeção Itens de Transmissão e Suspensão (PAR)" da empresa Novo Horizonte Logística.
+
+A tabela tem as seguintes colunas, nesta ordem exata:
+1. Frota (número do caminhão)
+2. Placa (placa do veículo)
+3. Eixo Dianteiro - Barra de direção (guarda pó) [diant_barra]
+4. Eixo Dianteiro - Feixe de molas [diant_feixe]
+5. 4º Eixo - Barra de direção (guarda pó) [quarto_barra]
+6. 4º Eixo - Feixo de mola [quarto_feixe]
+7. Eixo Tração - Freza do cardan [trac_freza]
+8. Eixo Tração - Cruzeta do cardan [trac_cruzeta]
+9. Eixo Tração - Rolamento do cardan [trac_rolamento]
+10. Eixo Tração - Feixe de molas [trac_feixe]
+11. Eixo Truck - Balanças feixe de molas [truck_balancas]
+12. Eixo Truck - Suspensor (bexigão) [truck_suspensor]
+13. Eixo Truck - Tirante de roda [truck_tirante]
+14. Eixo Truck - Feixe de molas [truck_feixe]
+15. Número da Ordem de Serviço [os] (opcional)
+
+Para cada linha preenchida, extraia todos os campos.
+
+Resultados possíveis para cada item:
+- "ok" = escrito "Ok", "OK", "ok", "0k" ou variações (aprovado)
+- "nok" = marcado com "X" ou variações (reprovado/substituir)
+- "na" = traço "—", "NA", "N/A" ou vazio = não aplicável
+- para linhas com texto de observação geral como "MANUTENÇÃO", "FORA OPERAÇÃO": coloque o texto no campo observacao e todos os itens como "na"
+
+Ignore linhas completamente em branco.
+
+Responda SOMENTE com JSON válido, sem explicações:
+{
+  "veiculos": [
+    {
+      "nfr": 2,
+      "placa": "RNV9E31",
+      "diant_barra": "ok",
+      "diant_feixe": "ok",
+      "quarto_barra": "ok",
+      "quarto_feixe": "ok",
+      "trac_freza": "ok",
+      "trac_cruzeta": "ok",
+      "trac_rolamento": "ok",
+      "trac_feixe": "ok",
+      "truck_balancas": "ok",
+      "truck_suspensor": "na",
+      "truck_tirante": "ok",
+      "truck_feixe": "ok",
+      "os": "",
+      "observacao": ""
+    }
+  ]
+}`;
+
+  try {
+    const PROXY_URL = 'https://anthropic-proxy.gusmao-tora.workers.dev';
+
+    // Monta o bloco de conteúdo correto: 'document' para PDF, 'image' para imagens
+    let suspContentBlock;
+    if (_suspImageMime === 'application/pdf') {
+      suspContentBlock = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: _suspImageBase64 } };
+    } else {
+      let mediaType = _suspImageMime;
+      if (!['image/jpeg','image/png','image/gif','image/webp'].includes(mediaType)) mediaType = 'image/jpeg';
+      suspContentBlock = { type: 'image', source: { type: 'base64', media_type: mediaType, data: _suspImageBase64 } };
+    }
+
+    const response = await fetch(PROXY_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-opus-5-5',
+        max_tokens: 4096,
+        messages: [{
+          role: 'user',
+          content: [
+            suspContentBlock,
+            { type: 'text', text: prompt }
+          ]
+        }]
+      })
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error((err?.error?.message || response.statusText) + ` (${response.status})`);
+    }
+
+    const result = await response.json();
+    const textBlock = (result?.content || []).find(b => b.type === 'text');
+    const text = textBlock?.text || result?.content?.[0]?.text || '';
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error('Resposta sem JSON. Retorno: ' + text.substring(0,200));
+    const dados = JSON.parse(jsonMatch[0]);
+    if (!dados.veiculos || !dados.veiculos.length) throw new Error('Nenhum veículo encontrado na imagem.');
+
+    _suspDados = dados.veiculos;
+    _suspMostrarConfirmacao();
+
+  } catch(e) {
+    _suspMostrarErro('Erro ao analisar: ' + (e?.message || e));
+    btn.disabled = false;
+    btn.textContent = '🔍 Analisar imagem';
+  }
+}
+window.suspAnalisar = suspAnalisar;
+
+function _suspMostrarConfirmacao() {
+  const dataVal = document.getElementById('susp-data').value;
+  const [yyyy, mm, dd] = dataVal.split('-');
+  const dataBR = `${dd}/${mm}/${yyyy}`;
+
+  document.getElementById('susp-step2-info').innerHTML =
+    `Data: <strong>${dataBR}</strong> &nbsp;·&nbsp; Responsável: <strong>${document.getElementById('susp-responsavel').value||'—'}</strong> &nbsp;·&nbsp; Veículos na folha: <strong>${_suspDados.length}</strong>`;
+
+  const nfrMap = {};
+  TODOS.forEach(v => { if (v.nfr) nfrMap[parseInt(v.nfr)] = v.placa; });
+
+  function celula(val) {
+    if (val === 'ok')  return `<td style="text-align:center;color:#27500A;font-weight:700;padding:5px 3px;font-size:10px;">OK</td>`;
+    if (val === 'nok') return `<td style="text-align:center;color:#A32D2D;font-weight:700;padding:5px 3px;font-size:11px;">✕</td>`;
+    if (!val || val === 'na') return `<td style="text-align:center;color:var(--text3);padding:5px 3px;font-size:10px;">—</td>`;
+    return `<td style="text-align:center;color:var(--text2);font-size:9px;padding:5px 3px;">${val}</td>`;
+  }
+
+  let totalSemPlaca = 0;
+  const rows = _suspDados.map((v, idx) => {
+    const placaFolha = (v.placa||'').trim().toUpperCase();
+    const placaNfr   = nfrMap[parseInt(v.nfr)] || '';
+    const placa = placaFolha || placaNfr;
+    if (!placa) totalSemPlaca++;
+    const campos = ['diant_barra','diant_feixe','quarto_barra','quarto_feixe','trac_freza','trac_cruzeta','trac_rolamento','trac_feixe','truck_balancas','truck_suspensor','truck_tirante','truck_feixe'];
+    const temNok = campos.some(c => v[c] === 'nok');
+    const bgRow = !placa ? 'rgba(180,100,0,0.07)' : temNok ? 'rgba(160,0,0,0.05)' : '';
+    return `<tr style="border-bottom:1px solid var(--border);background:${bgRow};">
+      <td style="padding:5px 8px;font-weight:700;font-family:'Barlow Condensed',sans-serif;font-size:14px;">${v.nfr||'?'}</td>
+      <td style="padding:5px 8px;font-size:11px;${!placa?'color:#cc8800;font-style:italic;':'font-family:\'Barlow Condensed\',sans-serif;font-size:12px;font-weight:600;'};">${placa||'não cadastrado'}</td>
+      ${campos.map(c => celula(v[c])).join('')}
+      <td style="padding:5px 4px;font-size:9px;color:var(--text3);">${v.os||''}</td>
+      <td style="padding:5px 4px;font-size:9px;color:var(--text3);max-width:60px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${v.observacao||''}">${v.observacao||''}</td>
+      <td style="text-align:center;padding:5px 4px;"><input type="checkbox" id="susp-chk-${idx}" ${placa?'checked':''} style="width:14px;height:14px;cursor:pointer;"></td>
+    </tr>`;
+  }).join('');
+
+  if (totalSemPlaca > 0) {
+    document.getElementById('susp-step2-info').innerHTML +=
+      ` &nbsp;·&nbsp; <span style="color:#cc8800;">⚠ ${totalSemPlaca} sem placa</span>`;
+  }
+
+  document.getElementById('susp-tbody').innerHTML = rows;
+  document.getElementById('susp-resumo-sel').textContent = `${_suspDados.length} veículo(s) encontrado(s)`;
+  document.getElementById('susp-step1').style.display = 'none';
+  document.getElementById('susp-step2').style.display = 'flex';
+}
+
+function suspVoltarStep1() {
+  document.getElementById('susp-step1').style.display = 'flex';
+  document.getElementById('susp-step2').style.display = 'none';
+  const btn = document.getElementById('susp-btn-analisar');
+  btn.disabled = false;
+  btn.textContent = '🔍 Analisar imagem';
+}
+window.suspVoltarStep1 = suspVoltarStep1;
+
+async function suspGravar() {
+  const btn = document.getElementById('susp-btn-gravar');
+  btn.disabled = true;
+  btn.textContent = '⏳ Gravando…';
+
+  const dataVal = document.getElementById('susp-data').value;
+  const [yyyy, mm, dd] = dataVal.split('-');
+  const dataBR = `${dd}/${mm}/${yyyy}`;
+  const responsavel = document.getElementById('susp-responsavel').value.trim();
+  const timestamp = new Date().toISOString();
+
+  const nfrMap = {};
+  TODOS.forEach(v => { if (v.nfr) nfrMap[parseInt(v.nfr)] = v.placa; });
+
+  const camposMeta = [
+    { key:'diant_barra',     secao:'Eixo Dianteiro', item:'Barra de direção (guarda pó)' },
+    { key:'diant_feixe',     secao:'Eixo Dianteiro', item:'Feixe de molas' },
+    { key:'quarto_barra',    secao:'4º Eixo',        item:'Barra de direção (guarda pó)' },
+    { key:'quarto_feixe',    secao:'4º Eixo',        item:'Feixo de mola' },
+    { key:'trac_freza',      secao:'Eixo Tração',    item:'Freza do cardan' },
+    { key:'trac_cruzeta',    secao:'Eixo Tração',    item:'Cruzeta do cardan' },
+    { key:'trac_rolamento',  secao:'Eixo Tração',    item:'Rolamento do cardan' },
+    { key:'trac_feixe',      secao:'Eixo Tração',    item:'Feixe de molas' },
+    { key:'truck_balancas',  secao:'Eixo Truck',     item:'Balanças feixe de molas' },
+    { key:'truck_suspensor', secao:'Eixo Truck',     item:'Suspensor (bexigão)' },
+    { key:'truck_tirante',   secao:'Eixo Truck',     item:'Tirante de roda' },
+    { key:'truck_feixe',     secao:'Eixo Truck',     item:'Feixe de molas' },
+  ];
+
+  try {
+    let gravados = 0;
+    for (let idx = 0; idx < _suspDados.length; idx++) {
+      if (!document.getElementById(`susp-chk-${idx}`)?.checked) continue;
+      const v = _suspDados[idx];
+      const placaFolha = (v.placa||'').trim().toUpperCase();
+      const placa = placaFolha || nfrMap[parseInt(v.nfr)] || '';
+      if (!placa) continue;
+
+      const itens = [];
+      let totalOk = 0, totalSubstituir = 0;
+      camposMeta.forEach(c => {
+        const status = v[c.key] || 'na';
+        if (status === 'na') return;
+        const statusFmt = status === 'ok' ? 'ok' : 'substituir';
+        if (status === 'ok') totalOk++;
+        else totalSubstituir++;
+        itens.push({ secao: c.secao, item: c.item, status: statusFmt });
+      });
+
+      const docId = `${placa}_${dataBR.replace(/\//g,'-')}_suspensao_par_${idx}`;
+      await setDoc(doc(db, 'manutencao_corretiva', docId), {
+        placa, nfr: parseInt(v.nfr)||0,
+        dataFormatada: dataBR, dataISO: dataVal, timestamp,
+        modulo: 'suspensao', secoesInspecionadas: ['Suspensão','Transmissão'],
+        responsavel, totalOk, totalAtencao: 0, totalSubstituir,
+        itens, os: v.os||'', observacao: v.observacao||'', origem: 'importacao_par'
+      });
+      gravados++;
+    }
+    showToast(`Suspensão importada: ${gravados} veículo(s) gravado(s)!`);
+    fecharImportarSusp();
+    setTimeout(() => { if (typeof carregarDados === 'function') carregarDados(); }, 600);
+  } catch(e) {
+    alert('Erro ao gravar: ' + (e?.message || e));
+    btn.disabled = false;
+    btn.textContent = '✅ Gravar no Firebase';
+  }
+}
+window.suspGravar = suspGravar;
 
 // ── RESUMO DO DIA ──
 function abrirResumoDia() {
@@ -9312,6 +9643,104 @@ window.excluirRegistroPrev       = excluirRegistroPrev;
         <button onclick="parVoltarStep1()" style="padding:9px 20px;border-radius:8px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);font-size:13px;cursor:pointer;">← Voltar</button>
         <div style="font-size:11px;color:var(--text3);" id="par-resumo-sel"></div>
         <button onclick="parGravar()" id="par-btn-gravar" style="padding:9px 24px;border-radius:8px;border:none;background:#27500A;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">
+          ✅ Gravar no Firebase
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     MODAL IMPORTAR SUSPENSÃO (Inspeção Itens de Transmissão e Suspensão)
+     ══════════════════════════════════════════════════════════════ -->
+<div id="modal-susp-ov" style="display:none;position:fixed;inset:0;background:rgba(5,10,20,.8);z-index:4000;align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)fecharImportarSusp()">
+  <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:14px;width:960px;max-width:98vw;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;">
+    <!-- Header -->
+    <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+      <div>
+        <div style="font-family:'Barlow Condensed',sans-serif;font-size:18px;font-weight:700;letter-spacing:.5px;color:var(--text);text-transform:uppercase;">Importar Inspeção de Suspensão</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:1px;">Envie uma foto ou scan da folha preenchida</div>
+      </div>
+      <button onclick="fecharImportarSusp()" style="background:none;border:none;color:var(--text2);font-size:20px;cursor:pointer;padding:0 4px;">✕</button>
+    </div>
+
+    <!-- Passo 1 -->
+    <div id="susp-step1" style="padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;flex:1;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Data da inspeção <span style="color:#cc2222;">*</span></label>
+          <input id="susp-data" type="date" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);outline:none;"
+            onfocus="this.style.borderColor='#2a8a5a'" onblur="this.style.borderColor='var(--border)'">
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Responsável</label>
+          <input id="susp-responsavel" type="text" placeholder="Nome do técnico"
+            style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);outline:none;"
+            onfocus="this.style.borderColor='#2a8a5a'" onblur="this.style.borderColor='var(--border)'">
+        </div>
+      </div>
+
+      <div>
+        <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:6px;">Foto / Scan da folha PAR — Suspensão <span style="color:#cc2222;">*</span></label>
+        <div id="susp-dropzone" onclick="document.getElementById('susp-file-inp').click()"
+          style="border:2px dashed var(--border2);border-radius:10px;padding:28px 20px;text-align:center;cursor:pointer;background:var(--bg3);transition:border-color .2s;"
+          ondragover="event.preventDefault();this.style.borderColor='#2a8a5a'"
+          ondragleave="this.style.borderColor=''"
+          ondrop="suspHandleDrop(event)">
+          <div style="font-size:28px;margin-bottom:6px;">📷</div>
+          <div style="font-size:13px;font-weight:500;color:var(--text2);">Clique para selecionar ou arraste a imagem aqui</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:4px;">JPG, PNG ou PDF — máx. 10MB</div>
+          <input id="susp-file-inp" type="file" accept="image/*,.pdf" style="display:none" onchange="suspHandleFile(this.files[0])">
+        </div>
+        <div id="susp-preview-wrap" style="display:none;margin-top:10px;text-align:center;">
+          <img id="susp-preview-img" src="" alt="preview" style="max-height:220px;max-width:100%;border-radius:8px;border:1px solid var(--border2);">
+          <div style="font-size:11px;color:var(--text3);margin-top:4px;" id="susp-preview-nome"></div>
+        </div>
+      </div>
+
+      <div id="susp-erro" style="display:none;padding:10px 14px;background:#3a0a0a;border:1px solid #cc2222;border-radius:8px;font-size:12px;color:#ff8080;"></div>
+
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button onclick="fecharImportarSusp()" style="padding:9px 20px;border-radius:8px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);font-size:13px;cursor:pointer;">Cancelar</button>
+        <button onclick="suspAnalisar()" id="susp-btn-analisar" style="padding:9px 24px;border-radius:8px;border:none;background:#2a8a5a;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">
+          🔍 Analisar imagem
+        </button>
+      </div>
+    </div>
+
+    <!-- Passo 2: confirmação -->
+    <div id="susp-step2" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
+      <div style="padding:14px 18px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text3);" id="susp-step2-info"></div>
+      <div style="overflow:auto;flex:1;padding:0 2px;">
+        <table style="width:100%;border-collapse:collapse;font-size:11px;" id="susp-tabela">
+          <thead>
+            <tr style="background:var(--bg3);position:sticky;top:0;z-index:1;">
+              <th style="padding:7px 8px;text-align:left;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);white-space:nowrap;">Frota</th>
+              <th style="padding:7px 8px;text-align:left;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);">Placa</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;max-width:50px;">Diant. Barra</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Diant. Feixe</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">4º Barra</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">4º Feixe</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Freza</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Cruzeta</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Rolam.</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Trac. Feixe</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Balanças</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Bexigão</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Tirante</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Truck Feixe</th>
+              <th style="padding:7px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">OS</th>
+              <th style="padding:7px 4px;text-align:left;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Obs.</th>
+              <th style="padding:7px 6px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Incluir</th>
+            </tr>
+          </thead>
+          <tbody id="susp-tbody"></tbody>
+        </table>
+      </div>
+      <div style="padding:14px 18px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;gap:10px;">
+        <button onclick="suspVoltarStep1()" style="padding:9px 20px;border-radius:8px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);font-size:13px;cursor:pointer;">← Voltar</button>
+        <div style="font-size:11px;color:var(--text3);" id="susp-resumo-sel"></div>
+        <button onclick="suspGravar()" id="susp-btn-gravar" style="padding:9px 24px;border-radius:8px;border:none;background:#27500A;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">
           ✅ Gravar no Firebase
         </button>
       </div>
