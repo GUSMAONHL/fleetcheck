@@ -577,13 +577,9 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
     <div class="topbar-title" id="page-title">Inspeções de Rampa</div>
     <div class="topbar-right">
       <div class="topbar-date" id="topbar-date"></div>
-      <button onclick="abrirImportarPAR()" style="display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:.5px solid #2a6a8a;background:var(--bg2);font-size:12px;font-weight:500;color:#2a7aaa;cursor:pointer;" title="Importar folha PAR de freios por foto ou PDF">
+      <button onclick="abrirImportarPAR()" style="display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:.5px solid #5a4a2a;background:var(--bg2);font-size:12px;font-weight:500;color:#c8962a;cursor:pointer;" title="Importar folha PAR — Freios, Suspensão ou Pneus">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        Importar Freios
-      </button>
-      <button onclick="abrirImportarSusp()" style="display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:.5px solid #2a6a4a;background:var(--bg2);font-size:12px;font-weight:500;color:#2a8a5a;cursor:pointer;" title="Importar folha PAR de suspensão por foto ou PDF">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        Importar Suspensão
+        Importar PAR
       </button>
       <button onclick="abrirResumoDia()" style="display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:.5px solid var(--border2);background:var(--bg2);font-size:12px;font-weight:500;color:var(--text2);cursor:pointer;">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/><line x1="8" y1="18" x2="12" y2="18"/></svg>
@@ -3891,6 +3887,12 @@ let _parDados       = [];
 // chave gerenciada no Cloudflare Worker (anthropic-proxy.gusmao-tora.workers.dev)
 
 function abrirImportarPAR() {
+  document.getElementById('modal-par-tipo-ov').style.display = 'flex';
+}
+window.abrirImportarPAR = abrirImportarPAR;
+
+function _abrirImportarFreios() {
+  document.getElementById('modal-par-tipo-ov').style.display = 'none';
   const hoje = new Date();
   const yyyy = hoje.getFullYear();
   const mm   = String(hoje.getMonth()+1).padStart(2,'0');
@@ -3909,7 +3911,7 @@ function abrirImportarPAR() {
   _parDados       = [];
   document.getElementById('modal-par-ov').style.display = 'flex';
 }
-window.abrirImportarPAR = abrirImportarPAR;
+window._abrirImportarFreios = _abrirImportarFreios;
 
 function fecharImportarPAR() {
   document.getElementById('modal-par-ov').style.display = 'none';
@@ -4197,6 +4199,12 @@ let _suspImageMime   = null;
 let _suspDados       = [];
 
 function abrirImportarSusp() {
+  document.getElementById('modal-par-tipo-ov').style.display = 'none';
+  _abrirImportarSusp();
+}
+window.abrirImportarSusp = abrirImportarSusp;
+
+function _abrirImportarSusp() {
   const hoje = new Date();
   const yyyy = hoje.getFullYear();
   const mm   = String(hoje.getMonth()+1).padStart(2,'0');
@@ -4215,7 +4223,7 @@ function abrirImportarSusp() {
   _suspDados       = [];
   document.getElementById('modal-susp-ov').style.display = 'flex';
 }
-window.abrirImportarSusp = abrirImportarSusp;
+window._abrirImportarSusp = _abrirImportarSusp;
 
 function fecharImportarSusp() {
   document.getElementById('modal-susp-ov').style.display = 'none';
@@ -9687,6 +9695,44 @@ window.excluirRegistroPrev       = excluirRegistroPrev;
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════
+     MODAL SELEÇÃO DE TIPO — Importar PAR
+     ══════════════════════════════════════════════════════════════ -->
+<div id="modal-par-tipo-ov" style="display:none;position:fixed;inset:0;background:rgba(5,10,20,.85);z-index:5000;align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)document.getElementById('modal-par-tipo-ov').style.display='none'">
+  <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:14px;width:480px;max-width:96vw;overflow:hidden;">
+    <div style="padding:18px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
+      <div>
+        <div style="font-family:'Barlow Condensed',sans-serif;font-size:18px;font-weight:700;letter-spacing:.5px;color:var(--text);text-transform:uppercase;">Importar Folha PAR</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:1px;">Selecione o tipo de inspeção</div>
+      </div>
+      <button onclick="document.getElementById('modal-par-tipo-ov').style.display='none'" style="background:none;border:none;color:var(--text2);font-size:20px;cursor:pointer;padding:0 4px;">✕</button>
+    </div>
+    <div style="padding:20px;display:flex;flex-direction:column;gap:12px;">
+      <button onclick="_abrirImportarFreios()" style="display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:10px;border:1px solid var(--border2);background:var(--bg3);cursor:pointer;text-align:left;width:100%;">
+        <div style="font-size:28px;">🛑</div>
+        <div>
+          <div style="font-size:14px;font-weight:600;color:var(--text);">Freios</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:2px;">Inspeção de lonas e regulagem de freio (8 eixos)</div>
+        </div>
+      </button>
+      <button onclick="_abrirImportarSusp()" style="display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:10px;border:1px solid var(--border2);background:var(--bg3);cursor:pointer;text-align:left;width:100%;">
+        <div style="font-size:28px;">⚙️</div>
+        <div>
+          <div style="font-size:14px;font-weight:600;color:var(--text);">Suspensão / Transmissão</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:2px;">Itens de suspensão e transmissão (12 itens)</div>
+        </div>
+      </button>
+      <button onclick="_abrirImportarPneus()" style="display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:10px;border:1px solid var(--border2);background:var(--bg3);cursor:pointer;text-align:left;width:100%;">
+        <div style="font-size:28px;">🔵</div>
+        <div>
+          <div style="font-size:14px;font-weight:600;color:var(--text);">Pneus</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:2px;">Verificação de pneus — Nº Fogo, TDI, Estrutura (12 posições)</div>
+        </div>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
      MODAL IMPORTAR SUSPENSÃO (Inspeção Itens de Transmissão e Suspensão)
      ══════════════════════════════════════════════════════════════ -->
 <div id="modal-susp-ov" style="display:none;position:fixed;inset:0;background:rgba(5,10,20,.8);z-index:4000;align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)fecharImportarSusp()">
@@ -9783,6 +9829,407 @@ window.excluirRegistroPrev       = excluirRegistroPrev;
     </div>
   </div>
 </div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     MODAL IMPORTAR PNEUS (Verificação de pneus)
+     ══════════════════════════════════════════════════════════════ -->
+<div id="modal-pneu-ov" style="display:none;position:fixed;inset:0;background:rgba(5,10,20,.8);z-index:4000;align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)fecharImportarPneus()">
+  <div style="background:var(--bg2);border:1px solid var(--border2);border-radius:14px;width:1100px;max-width:98vw;max-height:92vh;display:flex;flex-direction:column;overflow:hidden;">
+    <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+      <div>
+        <div style="font-family:'Barlow Condensed',sans-serif;font-size:18px;font-weight:700;letter-spacing:.5px;color:var(--text);text-transform:uppercase;">Importar Verificação de Pneus</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:1px;">Envie uma foto ou scan da folha preenchida</div>
+      </div>
+      <button onclick="fecharImportarPneus()" style="background:none;border:none;color:var(--text2);font-size:20px;cursor:pointer;padding:0 4px;">✕</button>
+    </div>
+
+    <!-- Passo 1 -->
+    <div id="pneu-step1" style="padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;flex:1;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Data da verificação <span style="color:#cc2222;">*</span></label>
+          <input id="pneu-data" type="date" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);outline:none;"
+            onfocus="this.style.borderColor='#c8962a'" onblur="this.style.borderColor='var(--border)'">
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Responsável</label>
+          <input id="pneu-responsavel" type="text" placeholder="Nome do técnico"
+            style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);outline:none;"
+            onfocus="this.style.borderColor='#c8962a'" onblur="this.style.borderColor='var(--border)'">
+        </div>
+      </div>
+
+      <div>
+        <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;display:block;margin-bottom:6px;">Foto / Scan da folha PAR — Pneus <span style="color:#cc2222;">*</span></label>
+        <div id="pneu-dropzone" onclick="document.getElementById('pneu-file-inp').click()"
+          style="border:2px dashed var(--border2);border-radius:10px;padding:28px 20px;text-align:center;cursor:pointer;background:var(--bg3);transition:border-color .2s;"
+          ondragover="event.preventDefault();this.style.borderColor='#c8962a'"
+          ondragleave="this.style.borderColor=''"
+          ondrop="pneuHandleDrop(event)">
+          <div style="font-size:28px;margin-bottom:6px;">📷</div>
+          <div style="font-size:13px;font-weight:500;color:var(--text2);">Clique para selecionar ou arraste a imagem aqui</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:4px;">JPG, PNG ou PDF — máx. 20MB (múltiplas páginas aceitas)</div>
+          <input id="pneu-file-inp" type="file" accept="image/*,.pdf" style="display:none" onchange="pneuHandleFile(this.files[0])">
+        </div>
+        <div id="pneu-preview-wrap" style="display:none;margin-top:10px;text-align:center;">
+          <img id="pneu-preview-img" src="" alt="preview" style="max-height:220px;max-width:100%;border-radius:8px;border:1px solid var(--border2);">
+          <div style="font-size:11px;color:var(--text3);margin-top:4px;" id="pneu-preview-nome"></div>
+        </div>
+      </div>
+
+      <div id="pneu-erro" style="display:none;padding:10px 14px;background:#3a0a0a;border:1px solid #cc2222;border-radius:8px;font-size:12px;color:#ff8080;"></div>
+
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button onclick="fecharImportarPneus()" style="padding:9px 20px;border-radius:8px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);font-size:13px;cursor:pointer;">Cancelar</button>
+        <button onclick="pneuAnalisar()" id="pneu-btn-analisar" style="padding:9px 24px;border-radius:8px;border:none;background:#c8962a;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">
+          🔍 Analisar imagem
+        </button>
+      </div>
+    </div>
+
+    <!-- Passo 2: confirmação -->
+    <div id="pneu-step2" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
+      <div style="padding:14px 18px;border-bottom:1px solid var(--border);font-size:12px;color:var(--text3);" id="pneu-step2-info"></div>
+      <div style="overflow:auto;flex:1;padding:0 2px;">
+        <table style="width:100%;border-collapse:collapse;font-size:10px;" id="pneu-tabela">
+          <thead>
+            <tr style="background:var(--bg3);position:sticky;top:0;z-index:1;">
+              <th rowspan="2" style="padding:6px 8px;text-align:left;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);white-space:nowrap;">Frota</th>
+              <th rowspan="2" style="padding:6px 8px;text-align:left;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);">Placa</th>
+              <th rowspan="2" style="padding:6px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Linha</th>
+              <th colspan="2" style="padding:4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);border-left:1px solid var(--border);font-size:9px;">Dianteiro</th>
+              <th colspan="2" style="padding:4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);border-left:1px solid var(--border);font-size:9px;">4º Eixo</th>
+              <th colspan="4" style="padding:4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);border-left:1px solid var(--border);font-size:9px;">Eixo Tração</th>
+              <th colspan="4" style="padding:4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);border-left:1px solid var(--border);font-size:9px;">Eixo Truck</th>
+              <th rowspan="2" style="padding:6px 4px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">OS</th>
+              <th rowspan="2" style="padding:6px 6px;text-align:center;font-weight:600;color:var(--text2);border-bottom:1px solid var(--border);font-size:9px;">Incluir</th>
+            </tr>
+            <tr style="background:var(--bg3);position:sticky;top:28px;z-index:1;">
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);border-left:1px solid var(--border);font-size:8px;">Esq</th>
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);font-size:8px;">Dir</th>
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);border-left:1px solid var(--border);font-size:8px;">Esq</th>
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);font-size:8px;">Dir</th>
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);border-left:1px solid var(--border);font-size:8px;">EsqExt</th>
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);font-size:8px;">EsqInt</th>
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);font-size:8px;">DirExt</th>
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);font-size:8px;">DirInt</th>
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);border-left:1px solid var(--border);font-size:8px;">EsqExt</th>
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);font-size:8px;">EsqInt</th>
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);font-size:8px;">DirExt</th>
+              <th style="padding:3px 4px;text-align:center;font-weight:500;color:var(--text3);border-bottom:1px solid var(--border);font-size:8px;">DirInt</th>
+            </tr>
+          </thead>
+          <tbody id="pneu-tbody"></tbody>
+        </table>
+      </div>
+      <div style="padding:14px 18px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;gap:10px;">
+        <button onclick="pneuVoltarStep1()" style="padding:9px 20px;border-radius:8px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);font-size:13px;cursor:pointer;">← Voltar</button>
+        <div style="font-size:11px;color:var(--text3);" id="pneu-resumo-sel"></div>
+        <button onclick="pneuGravar()" id="pneu-btn-gravar" style="padding:9px 24px;border-radius:8px;border:none;background:#7a5a10;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">
+          ✅ Gravar no Firebase
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  IMPORTAR PNEUS — Verificação de pneus (PAR/IMPAR)
+// ══════════════════════════════════════════════════════════════
+let _pneuImageBase64 = null;
+let _pneuImageMime   = null;
+let _pneuDados       = [];
+
+function _abrirImportarPneus() {
+  document.getElementById('modal-par-tipo-ov').style.display = 'none';
+  const hoje = new Date();
+  const yyyy = hoje.getFullYear();
+  const mm   = String(hoje.getMonth()+1).padStart(2,'0');
+  const dd   = String(hoje.getDate()).padStart(2,'0');
+  document.getElementById('pneu-data').value = `${yyyy}-${mm}-${dd}`;
+  document.getElementById('pneu-responsavel').value = '';
+  document.getElementById('pneu-preview-wrap').style.display = 'none';
+  document.getElementById('pneu-preview-img').style.display = '';
+  document.getElementById('pneu-preview-nome').textContent = '';
+  document.getElementById('pneu-dropzone').style.borderColor = '';
+  document.getElementById('pneu-erro').style.display = 'none';
+  document.getElementById('pneu-step1').style.display = 'flex';
+  document.getElementById('pneu-step2').style.display = 'none';
+  const btn = document.getElementById('pneu-btn-analisar');
+  btn.disabled = false; btn.textContent = '🔍 Analisar imagem';
+  _pneuImageBase64 = null; _pneuImageMime = null; _pneuDados = [];
+  document.getElementById('modal-pneu-ov').style.display = 'flex';
+}
+window._abrirImportarPneus = _abrirImportarPneus;
+
+function fecharImportarPneus() {
+  document.getElementById('modal-pneu-ov').style.display = 'none';
+}
+window.fecharImportarPneus = fecharImportarPneus;
+
+function pneuHandleDrop(e) {
+  e.preventDefault();
+  document.getElementById('pneu-dropzone').style.borderColor = '';
+  const f = e.dataTransfer.files[0];
+  if (f) pneuHandleFile(f);
+}
+window.pneuHandleDrop = pneuHandleDrop;
+
+function pneuHandleFile(f) {
+  if (!f) return;
+  if (f.size > 20 * 1024 * 1024) { _pneuMostrarErro('Arquivo muito grande. Máximo 20MB.'); return; }
+  _pneuImageMime = f.type || (f.name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const result = e.target.result;
+    _pneuImageBase64 = result.split(',')[1];
+    if (_pneuImageMime.startsWith('image/')) {
+      document.getElementById('pneu-preview-img').src = result;
+      document.getElementById('pneu-preview-img').style.display = '';
+      document.getElementById('pneu-preview-wrap').style.display = 'block';
+    } else {
+      document.getElementById('pneu-preview-img').style.display = 'none';
+      document.getElementById('pneu-preview-wrap').style.display = 'block';
+    }
+    document.getElementById('pneu-preview-nome').textContent = '📄 ' + f.name + ' — pronto para análise';
+    document.getElementById('pneu-dropzone').style.borderColor = '#c8962a';
+  };
+  reader.readAsDataURL(f);
+}
+window.pneuHandleFile = pneuHandleFile;
+
+function _pneuMostrarErro(msg) {
+  const el = document.getElementById('pneu-erro');
+  el.textContent = msg; el.style.display = 'block';
+}
+
+async function pneuAnalisar() {
+  document.getElementById('pneu-erro').style.display = 'none';
+  if (!_pneuImageBase64) { _pneuMostrarErro('Selecione uma imagem da folha de Pneus.'); return; }
+  const dataVal = document.getElementById('pneu-data').value;
+  if (!dataVal) { _pneuMostrarErro('Informe a data da verificação.'); return; }
+
+  const btn = document.getElementById('pneu-btn-analisar');
+  btn.disabled = true; btn.textContent = '⏳ Analisando…';
+
+  const prompt = `Você está analisando uma folha de "Verificação de Pneus" da empresa Novo Horizonte Logística.
+
+A folha tem uma tabela com as seguintes colunas:
+- Frota (número do veículo, ex: 1, 3, 5, 7...)
+- Placa (ex: GHJ6G65, RNV9E29...)
+- Para cada veículo há 3 linhas: "Nº a Fogo", "TDI > 1,6 mm", "Estrutura"
+- 12 colunas de posições de pneu:
+  * Eixo Dianteiro: Esquerdo, Direito
+  * 4º Eixo: Esquerdo, Direito
+  * Eixo Tração: Esquerdo Externo, Esquerdo Interno, Direito Externo, Direito Interno
+  * Eixo Truck: Esquerdo Externo, Esquerdo Interno, Direito Externo, Direito Interno
+- Número da Ordem de Serviço (OS) — coluna final
+
+Os valores possíveis nos campos são: OK, OE, SN, X, N/A (ou N/4), célula vazia.
+
+Leia TODOS os veículos presentes na folha (pode ter várias páginas).
+
+Retorne SOMENTE um JSON válido neste formato, sem texto antes ou depois:
+{
+  "veiculos": [
+    {
+      "frota": "1",
+      "placa": "GHJ6G65",
+      "tipo": "FROTA",
+      "nfogo": {
+        "diant_esq": "OK", "diant_dir": "OK",
+        "quarto_esq": "OK", "quarto_dir": "OK",
+        "trac_esq_ext": "OK", "trac_esq_int": "OK", "trac_dir_ext": "OK", "trac_dir_int": "OK",
+        "truck_esq_ext": "OK", "truck_esq_int": "OK", "truck_dir_ext": "OK", "truck_dir_int": "OK"
+      },
+      "tdi": {
+        "diant_esq": "OK", "diant_dir": "OK",
+        "quarto_esq": "OK", "quarto_dir": "OK",
+        "trac_esq_ext": "OK", "trac_esq_int": "OK", "trac_dir_ext": "OK", "trac_dir_int": "OK",
+        "truck_esq_ext": "OK", "truck_esq_int": "OK", "truck_dir_ext": "OK", "truck_dir_int": "OK"
+      },
+      "estrutura": {
+        "diant_esq": "OK", "diant_dir": "OK",
+        "quarto_esq": "OK", "quarto_dir": "OK",
+        "trac_esq_ext": "OK", "trac_esq_int": "OK", "trac_dir_ext": "OK", "trac_dir_int": "OK",
+        "truck_esq_ext": "OK", "truck_esq_int": "OK", "truck_dir_ext": "OK", "truck_dir_int": "OK"
+      },
+      "os": "",
+      "observacao": ""
+    }
+  ]
+}
+
+Notas:
+- Para célula vazia, use ""
+- Para N/A ou N/4, use "N/A"
+- Leia com atenção a caligrafia manuscrita: OK, OE, SN, X são os valores mais comuns
+- "tipo" é FROTA ou TERCEIRO conforme indicado abaixo da placa`;
+
+  try {
+    const PROXY_URL = 'https://anthropic-proxy.gusmao-tora.workers.dev';
+    let pneuContentBlock;
+    if (_pneuImageMime === 'application/pdf') {
+      pneuContentBlock = { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: _pneuImageBase64 } };
+    } else {
+      let mt = _pneuImageMime;
+      if (!['image/jpeg','image/png','image/gif','image/webp'].includes(mt)) mt = 'image/jpeg';
+      pneuContentBlock = { type: 'image', source: { type: 'base64', media_type: mt, data: _pneuImageBase64 } };
+    }
+
+    const response = await fetch(PROXY_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-opus-5-5',
+        max_tokens: 16000,
+        messages: [{ role: 'user', content: [ pneuContentBlock, { type: 'text', text: prompt } ] }]
+      })
+    });
+
+    if (!response.ok) {
+      const err = await response.json().catch(() => ({}));
+      throw new Error((err?.error?.message || response.statusText) + ` (${response.status})`);
+    }
+
+    const result = await response.json();
+    const textBlock = (result?.content || []).find(b => b.type === 'text');
+    const text = textBlock?.text || result?.content?.[0]?.text || '';
+
+    let dados = null;
+    const codeMatch = text.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/);
+    if (codeMatch) { try { dados = JSON.parse(codeMatch[1]); } catch(e2) {} }
+    if (!dados) {
+      const start = text.indexOf('{');
+      if (start !== -1) {
+        let depth = 0, end = -1;
+        for (let i = start; i < text.length; i++) {
+          if (text[i] === '{') depth++;
+          else if (text[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
+        }
+        if (end !== -1) { try { dados = JSON.parse(text.slice(start, end + 1)); } catch(e3) {} }
+      }
+    }
+    if (!dados) throw new Error('Resposta sem JSON válido. Retorno: ' + text.substring(0,300));
+    if (!dados.veiculos || !dados.veiculos.length) throw new Error('Nenhum veículo encontrado na imagem.');
+
+    _pneuDados = dados.veiculos;
+    _pneuMostrarConfirmacao();
+
+  } catch(e) {
+    _pneuMostrarErro('Erro ao analisar: ' + (e?.message || e));
+    btn.disabled = false; btn.textContent = '🔍 Analisar imagem';
+  }
+}
+window.pneuAnalisar = pneuAnalisar;
+
+function _pneuMostrarConfirmacao() {
+  const dataVal = document.getElementById('pneu-data').value;
+  const [yyyy, mm, dd] = dataVal.split('-');
+  const dataBR = `${dd}/${mm}/${yyyy}`;
+  document.getElementById('pneu-step2-info').innerHTML =
+    `Data: <strong>${dataBR}</strong> &nbsp;·&nbsp; Responsável: <strong>${document.getElementById('pneu-responsavel').value||'—'}</strong> &nbsp;·&nbsp; Veículos: <strong>${_pneuDados.length}</strong>`;
+
+  const campos = ['diant_esq','diant_dir','quarto_esq','quarto_dir','trac_esq_ext','trac_esq_int','trac_dir_ext','trac_dir_int','truck_esq_ext','truck_esq_int','truck_dir_ext','truck_dir_int'];
+  const tbody = document.getElementById('pneu-tbody');
+  tbody.innerHTML = '';
+
+  _pneuDados.forEach((v, idx) => {
+    ['nfogo','tdi','estrutura'].forEach((linha, li) => {
+      const tr = document.createElement('tr');
+      const bgRow = li === 0 ? 'var(--bg3)' : li === 1 ? 'var(--bg2)' : 'var(--bg)';
+      tr.style.cssText = `background:${bgRow};border-bottom:${li===2?'2px solid var(--border)':'1px solid var(--border2)'}`;
+      const linhaLabel = linha === 'nfogo' ? 'Nº Fogo' : linha === 'tdi' ? 'TDI' : 'Estrutura';
+      const vals = v[linha] || {};
+      const badgeColor = v => v === 'OK' ? '#27500A' : v === 'OE' ? '#1a3a5a' : v === 'SN' ? '#5a3a00' : v === 'X' ? '#5a0a0a' : v === 'N/A' ? '#3a2a5a' : 'var(--bg3)';
+      const badge = val => val ? `<span style="display:inline-block;padding:1px 5px;border-radius:4px;background:${badgeColor(val)};font-size:9px;font-weight:600;color:#fff;">${val}</span>` : '—';
+
+      tr.innerHTML = `
+        ${li===0 ? `<td rowspan="3" style="padding:6px 8px;font-weight:700;font-size:14px;color:var(--text);white-space:nowrap;">${v.frota||'—'}</td>
+        <td rowspan="3" style="padding:6px 8px;font-size:11px;color:var(--text2);">${v.placa||'—'}<br><span style="font-size:9px;color:var(--text3);">${v.tipo||''}</span></td>` : ''}
+        <td style="padding:4px 6px;font-size:9px;font-weight:600;color:var(--text3);">${linhaLabel}</td>
+        ${campos.map(c => `<td style="padding:3px 4px;text-align:center;">${badge(vals[c])}</td>`).join('')}
+        ${li===0 ? `<td rowspan="3" style="padding:6px 4px;text-align:center;font-size:10px;color:var(--text2);">${v.os||'—'}</td>
+        <td rowspan="3" style="padding:6px;text-align:center;">
+          <input type="checkbox" data-pneu-idx="${idx}" checked style="width:15px;height:15px;cursor:pointer;" onchange="_pneuAtualizarResumo()">
+        </td>` : ''}
+      `;
+      tbody.appendChild(tr);
+    });
+  });
+
+  document.getElementById('pneu-step1').style.display = 'none';
+  document.getElementById('pneu-step2').style.display = 'flex';
+  _pneuAtualizarResumo();
+}
+
+function _pneuAtualizarResumo() {
+  const total = document.querySelectorAll('[data-pneu-idx]').length;
+  const sel   = document.querySelectorAll('[data-pneu-idx]:checked').length;
+  document.getElementById('pneu-resumo-sel').textContent = `${sel} de ${total} veículos selecionados`;
+}
+
+function pneuVoltarStep1() {
+  document.getElementById('pneu-step1').style.display = 'flex';
+  document.getElementById('pneu-step2').style.display = 'none';
+  const btn = document.getElementById('pneu-btn-analisar');
+  btn.disabled = false; btn.textContent = '🔍 Analisar imagem';
+}
+window.pneuVoltarStep1 = pneuVoltarStep1;
+
+async function pneuGravar() {
+  const checkboxes = document.querySelectorAll('[data-pneu-idx]:checked');
+  if (!checkboxes.length) { _pneuMostrarErro('Nenhum veículo selecionado.'); return; }
+
+  const btn = document.getElementById('pneu-btn-gravar');
+  btn.disabled = true; btn.textContent = '⏳ Gravando…';
+
+  const dataVal = document.getElementById('pneu-data').value;
+  const [yyyy, mm, dd] = dataVal.split('-');
+  const dataBR = `${dd}/${mm}/${yyyy}`;
+  const responsavel = document.getElementById('pneu-responsavel').value.trim();
+  const campos = ['diant_esq','diant_dir','quarto_esq','quarto_dir','trac_esq_ext','trac_esq_int','trac_dir_ext','trac_dir_int','truck_esq_ext','truck_esq_int','truck_dir_ext','truck_dir_int'];
+
+  const db = window._firestoreDb;
+  const { collection, doc, setDoc, serverTimestamp } = window._firestoreApi;
+
+  let ok = 0, erros = 0;
+  for (const cb of checkboxes) {
+    const idx = parseInt(cb.dataset.pneuIdx);
+    const v = _pneuDados[idx];
+    const placa = (v.placa||'').trim().toUpperCase();
+    if (!placa) { erros++; continue; }
+    const docId = `${placa}_${dataBR.replace(/\//g,'-')}_pneus_par_${idx}`;
+    try {
+      await setDoc(doc(collection(db, 'manutencao_corretiva'), docId), {
+        placa,
+        frota: v.frota || '',
+        tipo_veiculo: v.tipo || '',
+        data: dataBR,
+        responsavel,
+        modulo: 'pneus',
+        secaoInspecionada: 'Verificação de Pneus',
+        origem: 'importacao_par',
+        os: v.os || '',
+        observacao: v.observacao || '',
+        nfogo: v.nfogo || {},
+        tdi: v.tdi || {},
+        estrutura: v.estrutura || {},
+        campos_inspecionados: campos,
+        criadoEm: serverTimestamp()
+      });
+      ok++;
+    } catch(e) { erros++; console.error('Erro pneu', placa, e); }
+  }
+
+  btn.disabled = false; btn.textContent = '✅ Gravar no Firebase';
+  fecharImportarPneus();
+  if (erros === 0) alert(`✅ ${ok} veículo(s) gravado(s) com sucesso!`);
+  else alert(`⚠️ ${ok} gravado(s), ${erros} erro(s). Verifique o console.`);
+}
+window.pneuGravar = pneuGravar;
+</script>
 
 </body>
 </html>
