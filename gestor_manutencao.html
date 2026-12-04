@@ -10083,7 +10083,7 @@ Notas:
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         model: 'claude-opus-5-5',
-        max_tokens: 16000,
+        max_tokens: 32000,
         messages: [{ role: 'user', content: [ pneuContentBlock, { type: 'text', text: prompt } ] }]
       })
     });
@@ -10097,19 +10097,16 @@ Notas:
     const textBlock = (result?.content || []).find(b => b.type === 'text');
     const text = textBlock?.text || result?.content?.[0]?.text || '';
 
+    // Extrai o JSON — funciona mesmo se o bloco ```json não foi fechado (resposta truncada)
     let dados = null;
-    const codeMatch = text.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/);
-    if (codeMatch) { try { dados = JSON.parse(codeMatch[1]); } catch(e2) {} }
-    if (!dados) {
-      const start = text.indexOf('{');
-      if (start !== -1) {
-        let depth = 0, end = -1;
-        for (let i = start; i < text.length; i++) {
-          if (text[i] === '{') depth++;
-          else if (text[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
-        }
-        if (end !== -1) { try { dados = JSON.parse(text.slice(start, end + 1)); } catch(e3) {} }
+    const start = text.indexOf('{');
+    if (start !== -1) {
+      let depth = 0, end = -1;
+      for (let i = start; i < text.length; i++) {
+        if (text[i] === '{') depth++;
+        else if (text[i] === '}') { depth--; if (depth === 0) { end = i; break; } }
       }
+      if (end !== -1) { try { dados = JSON.parse(text.slice(start, end + 1)); } catch(e3) {} }
     }
     if (!dados) throw new Error('Resposta sem JSON válido. Retorno: ' + text.substring(0,300));
     if (!dados.veiculos || !dados.veiculos.length) throw new Error('Nenhum veículo encontrado na imagem.');
