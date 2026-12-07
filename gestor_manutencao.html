@@ -7704,19 +7704,27 @@ async function carregarQuadroRevisoes() {
           try {
             console.log('[Revisões] Placas sem KM após abastecimentos, buscando telemetria:', placasSemKm);
             const telSnap = await getDocs(collection(db, 'telemetria_veiculos'));
-            // Log dos primeiros 5 docs completos para diagnóstico
-            console.log('[Revisões] Docs em telemetria_veiculos (primeiros 5):', telSnap.docs.slice(0,5).map(d => { const dd=d.data(); return { id: d.id, campos: Object.keys(dd), placa: dd.placa, hodometro: dd.hodometro, odometro: dd.odometro, atualizadoEm: dd.atualizadoEm }; }));
-            console.log('[Revisões] Placas buscadas (normalizadas):', placasSemKm.map(p=>p.replace(/\s/g,'').toUpperCase()));
-            // Mapa normalizado: placa sem espaços maiúscula → placa original da frota
+            // Log diagnóstico: doc completo do FNW2F07
+            const docFNW = telSnap.docs.find(d => (d.data().placa||d.id||'').toUpperCase().includes('FNW2F07'));
+            if (docFNW) console.log('[Revisões] Doc FNW2F07 completo:', JSON.stringify(docFNW.data()));
+            else console.log('[Revisões] FNW2F07 NÃO encontrado em telemetria_veiculos');
+            console.log('[Revisões] Docs em telemetria_veiculos:', telSnap.docs.map(d => ({ id: d.id, placa: d.data().placa, hod: d.data().hodometro, odo: d.data().odometro })));
+            console.log('[Revisões] Placas buscadas (normalizadas):', placasSemKm.map(p=>p.replace(/\s/g,'').toUpperCase().replace(/-\d+$/,'')));
+            // Mapa normalizado: placa sem espaços/hífens/sufixos maiúscula → placa original da frota
+            // IDs no Firestore podem ter sufixo como "-0", "-1" (ex: FNW2F07-0 → FNW2F07)
+            const normPlaca = function(s) {
+              return (s||'').replace(/\s/g,'').toUpperCase().replace(/-\d+$/, '');
+            };
             const normMap = {};
-            placasSemKm.forEach(function(p){ normMap[p.replace(/\s/g,'').toUpperCase()] = p; });
+            placasSemKm.forEach(function(p){ normMap[normPlaca(p)] = p; });
             telSnap.forEach(function(tdDoc) {
               const td = tdDoc.data();
-              // Tentar placa do campo, depois ID do documento
-              const placaRaw = (td.placa || tdDoc.id || '').replace(/\s/g,'').toUpperCase();
+              // Tentar placa do campo, depois ID do documento — normalizado
+              const placaRaw = normPlaca(td.placa || tdDoc.id || '');
               const placaFrota = normMap[placaRaw];
               if (!placaFrota) return; // não é uma placa da frota pendente
-              const hod = parseInt(td.hodometro || td.odometro || td.hodometer || td.kmTotal || 0);
+              // Tentar todos os campos possíveis de hodômetro
+              const hod = parseInt(td.hodometro || td.odometro || td.hodometer || td.kmTotal || td.km || 0);
               if (!hod) return;
               const dataUpd = (td.updatedAt || td.atualizadoEm || td.timestamp || '').substring(0, 10)
                 || hoje.toISOString().substring(0, 10);
