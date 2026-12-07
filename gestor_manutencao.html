@@ -3061,11 +3061,14 @@ function renderPCM() {
     carregarDados().then(() => renderPCM());
     return;
   }
-  const total = TODOS.length;
+  // PCM é o relatório da Rampa — exclusivo de Poços de Caldas
+  // Sempre filtra apenas veículos de Poços de Caldas
+  const _todosFiltrPCM = TODOS.filter(v => (v.operacao || 'POÇOS DE CALDAS') === 'POÇOS DE CALDAS');
+  const total = _todosFiltrPCM.length;
 
   // Calcular cada categoria — igual ao painel do gestor
   let nCompletos=0, nParciais=0, nPendentes=0, nSubst=0;
-  TODOS.forEach(v => {
+  _todosFiltrPCM.forEach(v => {
     const s = checkState[v.placa];
     const temF1=s?.f1!=null, temPn=s?.pn!=null, temF2=s?.f2!=null, temSu=s?.su!=null;
     const algum = temF1||temPn||temF2||temSu;
@@ -3105,7 +3108,7 @@ function renderPCM() {
     {key:'su', label:'Suspensão'},
   ];
   const modHtml = mods.map(m => {
-    const insp = TODOS.filter(v => checkState[v.placa]?.[m.key] != null).length;
+    const insp = _todosFiltrPCM.filter(v => checkState[v.placa]?.[m.key] != null).length;
     const pend = total - insp;
     const pi = total > 0 ? (insp/total*100).toFixed(1) : '0.0';
     const pp = total > 0 ? (pend/total*100).toFixed(1) : '0.0';
@@ -3117,7 +3120,7 @@ function renderPCM() {
   document.getElementById('pcm-modulos').innerHTML = modHtml;
 
   // Frotas pendentes
-  const semInspecao = TODOS.filter(v => {
+  const semInspecao = _todosFiltrPCM.filter(v => {
     const st = checkState[v.placa];
     return !st?.f1 && !st?.pn && !st?.f2 && !st?.su;
   });
@@ -3150,15 +3153,15 @@ function renderPCM() {
   const termacApr = Object.values(termacState).filter(t => t?.resultado === 'APROVADO').length;
 
   // ── TERMAC ──
-  const todosTermac = TODOS.length;
-  const termacRealizados = TODOS.filter(v => termacState[v.placa]?.resultado).length;
+  const todosTermac = _todosFiltrPCM.length;
+  const termacRealizados = _todosFiltrPCM.filter(v => termacState[v.placa]?.resultado).length;
   const termacPendentes = todosTermac - termacRealizados;
   const tpct = n => todosTermac > 0 ? (n/todosTermac*100).toFixed(1)+'%' : '0.0%';
 
   // Por bloco e tipo
   const blocos = [
-    { label: 'Frota', cor: '#185FA5', fundoCor: '#E6F1FB', veics: TODOS.filter(v => v.bloco && v.bloco.toUpperCase().includes('FROTA')) },
-    { label: 'Terceiros', cor: '#854F0B', fundoCor: '#FAEEDA', veics: TODOS.filter(v => v.bloco && !v.bloco.toUpperCase().includes('FROTA')) },
+    { label: 'Frota', cor: '#185FA5', fundoCor: '#E6F1FB', veics: _todosFiltrPCM.filter(v => v.bloco && v.bloco.toUpperCase().includes('FROTA')) },
+    { label: 'Terceiros', cor: '#854F0B', fundoCor: '#FAEEDA', veics: _todosFiltrPCM.filter(v => v.bloco && !v.bloco.toUpperCase().includes('FROTA')) },
   ];
 
   let termacHtml = '';
@@ -3243,8 +3246,10 @@ function renderVencimentos() {
   }
 
   // Mapear vencimentos por data ISO
+  // Vencimentos são da Rampa — exclusivo de Poços de Caldas
+  const _todosVenc = TODOS.filter(v => (v.operacao || 'POÇOS DE CALDAS') === 'POÇOS DE CALDAS');
   const vencMap = {}; // 'YYYY-MM-DD' -> [{placa, nfr, tipo, bloco, prox, cls}]
-  TODOS.forEach(v => {
+  _todosVenc.forEach(v => {
     const st = checkState[v.placa];
     const datas = ['f1','pn','f2','su'].map(m => st?.[m]?.dataFormatada).filter(Boolean);
     if (!datas.length) return;
@@ -3759,20 +3764,64 @@ function _atualizarSelectsOperacao() {
 
 function aplicarFiltroOperacao() {
   const op = document.getElementById('filtro-operacao')?.value || '';
-  // Filtra apenas as .vrow do painel principal
+
+  // ── Painel Rampa: exclusivo de POÇOS DE CALDAS ──
+  // Se filtro selecionado não é Poços de Caldas, exibe aviso no painel Rampa
+  const painelRampa = document.getElementById('painel-rampa') || document.getElementById('grid-veiculos') || document.querySelector('.vgrid');
+  const rampaSoPocos = !op || op === 'POÇOS DE CALDAS';
+
+  // Mostrar/ocultar aviso de operação sem rampa
+  let avisoRampa = document.getElementById('aviso-rampa-operacao');
+  if (!rampaSoPocos) {
+    if (!avisoRampa) {
+      avisoRampa = document.createElement('div');
+      avisoRampa.id = 'aviso-rampa-operacao';
+      avisoRampa.style.cssText = 'padding:32px;text-align:center;color:var(--text3);font-size:14px;';
+      avisoRampa.innerHTML = '⚠️ Inspeção de Rampa é exclusiva da operação <strong>Poços de Caldas</strong>.<br>Selecione "Poços de Caldas" ou "Todas as operações" para visualizar.';
+      if (painelRampa) painelRampa.prepend(avisoRampa);
+    }
+    avisoRampa.style.display = '';
+  } else {
+    if (avisoRampa) avisoRampa.style.display = 'none';
+  }
+
+  // Filtra as .vrow do painel Rampa — mas só exibe se operação for Poços ou "Todas"
   document.querySelectorAll('.vrow[data-placa]').forEach(row => {
     const placa = row.dataset.placa;
-    // Tenta pegar operação do atributo data-operacao (mais confiável) ou do TODOS
     const dataOp = row.dataset.operacao;
     const v = TODOS.find(x => x.placa === placa);
     const vOp = dataOp || (v && v.operacao) || 'POÇOS DE CALDAS';
-    if (!op || vOp === op) {
-      row.style.display = '';
-    } else {
+    // Rampa só exibe veículos de Poços de Caldas
+    if (!rampaSoPocos) {
       row.style.display = 'none';
+    } else {
+      // Se "Todas as operações" ou "Poços", mostrar apenas veículos de Poços
+      row.style.display = (vOp === 'POÇOS DE CALDAS') ? '' : 'none';
     }
   });
   atualizarKPIs();
+
+  // ── Recarregar outras telas que têm filtro próprio ──
+  // Revisões
+  if (typeof _doRenderRevisoes === 'function' && document.getElementById('rev-corpo')) {
+    _doRenderRevisoes();
+  }
+  // Preventivas
+  if (typeof _prevRenderCorpo === 'function' && document.getElementById('prev-corpo')) {
+    _prevRenderCorpo();
+  }
+  // Controle KM
+  if (typeof renderTabelaKm === 'function' && document.getElementById('km-ctrl-tbody')) {
+    renderTabelaKm();
+  }
+  // PCM (relatório da Rampa — também exclusivo de Poços)
+  if (typeof renderPCM === 'function' && document.getElementById('pcm-total')) {
+    renderPCM();
+  }
+  // Vencimentos
+  if (typeof renderVencimentos === 'function' && document.getElementById('venc-grid')) {
+    renderVencimentos();
+  }
 }
 window.aplicarFiltroOperacao = aplicarFiltroOperacao;
 
@@ -6964,7 +7013,12 @@ function renderTabelaKm() {
   if (!tbody) return;
 
   // Apenas FROTA (terceiros não têm odômetro no sistema), filtrado por tipo de veículo
-  const veiculosTodos = FROTA.filter(v => v.ativo !== false);
+  const _filtroOpKm = document.getElementById('filtro-operacao')?.value || '';
+  const veiculosTodos = FROTA.filter(v => {
+    if (v.ativo === false) return false;
+    if (_filtroOpKm && (v.operacao || 'POÇOS DE CALDAS') !== _filtroOpKm) return false;
+    return true;
+  });
   const veiculos = _kmFiltroTipo === 'todos' ? veiculosTodos : veiculosTodos.filter(v => v.tipo === _kmFiltroTipo);
   const servsFiltrados = _kmFiltroSrv === 'todos' ? _servicosKm : _servicosKm.filter(s => s.id === _kmFiltroSrv);
 
@@ -7672,8 +7726,10 @@ function _doRenderRevisoes() {
   const tiposOrdem = ['BITRUCK','CAVALO','CARRETA'];
   const veiculosPorTipo = { BITRUCK:[], CAVALO:[], CARRETA:[] };
   const frota = (typeof FROTA !== 'undefined') ? FROTA : [];
+  const _filtroOpRev = document.getElementById('filtro-operacao')?.value || '';
   frota.forEach(function(v){
     if (v.ativo === false) return;
+    if (_filtroOpRev && (v.operacao || 'POÇOS DE CALDAS') !== _filtroOpRev) return;
     const t = (v.tipo||'').toUpperCase();
     if (veiculosPorTipo[t]) veiculosPorTipo[t].push(v);
   });
@@ -8521,6 +8577,7 @@ function _prevRenderCorpo() {
   }
 
   const todos = (typeof TODOS !== 'undefined') ? TODOS : [];
+  const _filtroOpPrev = document.getElementById('filtro-operacao')?.value || '';
 
   // Agrupar veículos por (categ, tipoEspecífico, forca)
   var categOrdem = ['BITRUCK','CAVALO','CARRETA'];
@@ -8528,6 +8585,7 @@ function _prevRenderCorpo() {
 
   todos.forEach(function(v) {
     if (v.ativo === false) return;
+    if (_filtroOpPrev && (v.operacao || 'POÇOS DE CALDAS') !== _filtroOpPrev) return;
     var tipoEsp = (v.tipo||'').toUpperCase();
     var categ   = _prevTipoToCateg(tipoEsp);
     var isFrota = (typeof FROTA !== 'undefined') && FROTA.some(function(f){ return f.placa === v.placa; });
