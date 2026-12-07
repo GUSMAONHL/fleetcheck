@@ -7704,7 +7704,9 @@ async function carregarQuadroRevisoes() {
           try {
             console.log('[Revisões] Placas sem KM após abastecimentos, buscando telemetria:', placasSemKm);
             const telSnap = await getDocs(collection(db, 'telemetria_veiculos'));
-            console.log('[Revisões] Docs em telemetria_veiculos:', telSnap.docs.map(d => ({ id: d.id, placa: d.data().placa, hod: d.data().hodometro, odo: d.data().odometro })));
+            // Log dos primeiros 5 docs completos para diagnóstico
+            console.log('[Revisões] Docs em telemetria_veiculos (primeiros 5):', telSnap.docs.slice(0,5).map(d => { const dd=d.data(); return { id: d.id, campos: Object.keys(dd), placa: dd.placa, hodometro: dd.hodometro, odometro: dd.odometro, atualizadoEm: dd.atualizadoEm }; }));
+            console.log('[Revisões] Placas buscadas (normalizadas):', placasSemKm.map(p=>p.replace(/\s/g,'').toUpperCase()));
             // Mapa normalizado: placa sem espaços maiúscula → placa original da frota
             const normMap = {};
             placasSemKm.forEach(function(p){ normMap[p.replace(/\s/g,'').toUpperCase()] = p; });
