@@ -7702,18 +7702,30 @@ async function carregarQuadroRevisoes() {
         // ── Fallback: telemetria_veiculos para placas ainda sem KM (ex: Corumbá) ──
         if (placasSemKm.length > 0) {
           try {
+            console.log('[Revisões] Placas sem KM após abastecimentos, buscando telemetria:', placasSemKm);
             const telSnap = await getDocs(collection(db, 'telemetria_veiculos'));
+            console.log('[Revisões] Docs em telemetria_veiculos:', telSnap.docs.map(d => ({ id: d.id, placa: d.data().placa, hod: d.data().hodometro, odo: d.data().odometro })));
+            // Mapa normalizado: placa sem espaços maiúscula → placa original da frota
+            const normMap = {};
+            placasSemKm.forEach(function(p){ normMap[p.replace(/\s/g,'').toUpperCase()] = p; });
             telSnap.forEach(function(tdDoc) {
               const td = tdDoc.data();
-              const placa = td.placa || tdDoc.id;
-              if (!placa || placasSemKm.indexOf(placa) < 0) return;
-              const hod = parseInt(td.hodometro || td.odometro || 0);
+              // Tentar placa do campo, depois ID do documento
+              const placaRaw = (td.placa || tdDoc.id || '').replace(/\s/g,'').toUpperCase();
+              const placaFrota = normMap[placaRaw];
+              if (!placaFrota) return; // não é uma placa da frota pendente
+              const hod = parseInt(td.hodometro || td.odometro || td.hodometer || td.kmTotal || 0);
               if (!hod) return;
-              const dataUpd = (td.updatedAt || td.timestamp || '').substring(0, 10)
+              const dataUpd = (td.updatedAt || td.atualizadoEm || td.timestamp || '').substring(0, 10)
                 || hoje.toISOString().substring(0, 10);
-              _kmOdometro[placa] = { kmFinal: hod, data: dataUpd, fonte: 'telemetria' };
-              placasSemKm = placasSemKm.filter(function(p){ return p !== placa; });
+              _kmOdometro[placaFrota] = { kmFinal: hod, data: dataUpd, fonte: 'telemetria' };
+              console.log('[Revisões] KM telemetria para', placaFrota, ':', hod);
+              placasSemKm = placasSemKm.filter(function(p){ return p !== placaFrota; });
+              delete normMap[placaRaw];
             });
+            if (placasSemKm.length > 0) {
+              console.warn('[Revisões] Placas ainda sem KM após telemetria:', placasSemKm);
+            }
           } catch(eTel) {
             console.warn('carregarQuadroRevisoes: erro ao buscar telemetria para placas sem KM:', eTel);
           }
