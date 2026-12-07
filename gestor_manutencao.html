@@ -3531,7 +3531,8 @@ function gerarVrow(v) {
   const tipo  = v.tipo;
   const marcaModelo = [v.marca, v.modelo].filter(Boolean).join(' ');
   const datapar = v.datapar || '';
-  return `<div class="vrow" data-placa="${placa}" data-tipo="${tipo}" onclick="abrirModal('${placa}')">
+  const operacao = v.operacao || 'POÇOS DE CALDAS';
+  return `<div class="vrow" data-placa="${placa}" data-tipo="${tipo}" data-operacao="${operacao}" onclick="abrirModal('${placa}')">
     <div class="vcell vcell-tipo" id="vcell-tipo-${placa}" style="align-items:center;text-align:center;" onclick="event.stopPropagation();abrirModalJustificativa('${placa}')">
       <div class="vcell-tipo-inner"><div class="v-tipo">${tipo}</div></div>
     </div>
@@ -3758,17 +3759,19 @@ function _atualizarSelectsOperacao() {
 
 function aplicarFiltroOperacao() {
   const op = document.getElementById('filtro-operacao')?.value || '';
-  // Mostra/esconde linhas na grade principal
-  document.querySelectorAll('[data-placa]').forEach(row => {
+  // Filtra apenas as .vrow do painel principal
+  document.querySelectorAll('.vrow[data-placa]').forEach(row => {
     const placa = row.dataset.placa;
+    // Tenta pegar operação do atributo data-operacao (mais confiável) ou do TODOS
+    const dataOp = row.dataset.operacao;
     const v = TODOS.find(x => x.placa === placa);
-    if (!op || (v && (v.operacao || 'POÇOS DE CALDAS') === op)) {
+    const vOp = dataOp || (v && v.operacao) || 'POÇOS DE CALDAS';
+    if (!op || vOp === op) {
       row.style.display = '';
     } else {
       row.style.display = 'none';
     }
   });
-  // Recalcula KPIs com veículos visíveis
   atualizarKPIs();
 }
 window.aplicarFiltroOperacao = aplicarFiltroOperacao;
@@ -5971,6 +5974,9 @@ async function salvarVeiculoEdicao(placa) {
     // Atualizar em memória
     const v = TODOS.find(x => x.placa === placa);
     if (v) { v.marca = marca; v.modelo = modelo; v.operacao = operacao; if (datapar) v.datapar = datapar; }
+    // Atualiza data-operacao na linha do painel para o filtro funcionar imediatamente
+    const vrow = document.querySelector(`.vrow[data-placa="${placa}"]`);
+    if (vrow) vrow.dataset.operacao = operacao || 'POÇOS DE CALDAS';
     showToast(placa + ' — dados atualizados!');
   } catch(e) {
     alert('Erro ao salvar: ' + (e?.message||e));
