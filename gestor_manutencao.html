@@ -541,6 +541,10 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M8 14h4m-2-2v4"/></svg>
       Preventivas
     </button>
+    <button class="nav-item" id="nav-higiene" onclick="showPage('higiene',this)" title="Lavagem / Lubrificação / Calibragem">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22a7 7 0 007-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 007 7z"/></svg>
+      Higiene
+    </button>
     <button class="nav-item" id="nav-pcm" onclick="showPage('pcm',this)" title="PCM">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>
       PCM
@@ -1471,6 +1475,51 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
       <!-- Corpo dinâmico -->
       <div id="prev-corpo" style="padding-top:12px;"></div>
     </div><!-- /page-preventivas -->
+
+    <!-- ══ HIGIENE (Lavagem / Lubrificação / Calibragem) ══ -->
+    <div class="page" id="page-higiene" style="padding-top:0;">
+      <div id="hig-sticky-top" style="position:sticky;top:0;z-index:10;background:var(--bg);padding:12px 24px 10px;margin:0 -24px 4px;border-bottom:1px solid var(--border);">
+        <!-- KPIs -->
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:10px;">
+          <div class="kpi-card" id="hig-kpi-venc" onclick="_higToggleFiltro('venc')" style="border-color:#ef4444;background:rgba(239,68,68,.08);cursor:pointer;">
+            <div class="kpi-val" id="hig-kpi-venc-val" style="color:#ef4444;">—</div>
+            <div class="kpi-lbl">Vencidas</div>
+          </div>
+          <div class="kpi-card" id="hig-kpi-warn" onclick="_higToggleFiltro('warn')" style="border-color:var(--warn,#f59e0b);background:rgba(245,158,11,.08);cursor:pointer;">
+            <div class="kpi-val" id="hig-kpi-warn-val" style="color:var(--warn,#f59e0b);">—</div>
+            <div class="kpi-lbl">A Vencer (&lt;10 dias)</div>
+          </div>
+          <div class="kpi-card" id="hig-kpi-ok" onclick="_higToggleFiltro('ok')" style="border-color:var(--ok,#22c55e);background:rgba(34,197,94,.08);cursor:pointer;">
+            <div class="kpi-val" id="hig-kpi-ok-val" style="color:var(--ok,#22c55e);">—</div>
+            <div class="kpi-lbl">Em Dia</div>
+          </div>
+          <div class="kpi-card" id="hig-kpi-pend" onclick="_higToggleFiltro('pend')" style="border-color:var(--text3,#8a9ab0);background:rgba(148,163,184,.08);cursor:pointer;">
+            <div class="kpi-val" id="hig-kpi-pend-val" style="color:var(--text3,#8a9ab0);">—</div>
+            <div class="kpi-lbl">Sem Registro</div>
+          </div>
+        </div>
+        <!-- Barra de ações -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="hig-filtro-label" style="font-size:11px;color:var(--blue);font-weight:600;display:none;align-items:center;gap:4px;">
+              Status: <span id="hig-filtro-nome" style="text-decoration:underline;"></span>
+              <button onclick="_higToggleFiltro(window._higFiltroAtivo)" style="background:none;border:none;color:var(--blue);cursor:pointer;font-size:13px;font-weight:700;padding:0;line-height:1;">x</button>
+            </span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div style="font-size:12px;color:var(--text3);" id="hig-ultima-atualiz">--</div>
+            <button onclick="carregarQuadroHigiene(true)" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);font-size:12px;font-weight:600;color:var(--text2);cursor:pointer;transition:all .15s;"
+              onmouseover="this.style.background='var(--blue)';this.style.color='#fff';this.style.borderColor='var(--blue)'"
+              onmouseout="this.style.background='var(--bg2)';this.style.color='var(--text2)';this.style.borderColor='var(--border)'">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Atualizar
+            </button>
+          </div>
+        </div>
+      </div>
+      <!-- Corpo dinâmico -->
+      <div id="hig-corpo" style="padding-top:12px;"></div>
+    </div><!-- /page-higiene -->
 
     <!-- ══ TELEMETRIA ══ -->
     <div class="page" id="page-veiculos">
@@ -2654,7 +2703,8 @@ window.showPage = function(page,btn) {
     telemetria: 'Telemetria — Consumo, Manutenção e Segurança',
     servicos: 'Serviços — Cadastro',
     revisoes: 'Quadro de Revisões — Controle por KM',
-    preventivas: 'Quadro de Preventivas — Controle por Dias'
+    preventivas: 'Quadro de Preventivas — Controle por Dias',
+    higiene: 'Higiene — Lavagem · Lubrificação · Calibragem'
   };
   document.getElementById('page-title').textContent = titles[page] || page;
   if (page === 'pcm') renderPCM();
@@ -2665,6 +2715,7 @@ window.showPage = function(page,btn) {
   if (page === 'servicos') { carregarTiposServico(); carregarTabelaServicos(); }
   if (page === 'revisoes') carregarQuadroRevisoes();
   if (page === 'preventivas') carregarQuadroPreventivas();
+  if (page === 'higiene') carregarQuadroHigiene();
 };
 
 window.abrirModalKpi = function(tipo) {
@@ -3837,6 +3888,10 @@ function aplicarFiltroOperacao() {
   // Vencimentos
   if (typeof renderVencimentos === 'function' && document.getElementById('venc-grid')) {
     renderVencimentos();
+  }
+  // Higiene
+  if (typeof _higRenderCorpo === 'function' && _higCarregado && document.getElementById('hig-corpo')) {
+    _higRenderCorpo();
   }
 }
 window.aplicarFiltroOperacao = aplicarFiltroOperacao;
@@ -9162,6 +9217,252 @@ window.abrirEditarPrev           = abrirEditarPrev;
 window.fecharEditarPrev          = fecharEditarPrev;
 window.salvarEdicaoPrev          = salvarEdicaoPrev;
 window.excluirRegistroPrev       = excluirRegistroPrev;
+
+
+// ══════════════════════════════════════════════════════════════
+// HIGIENE — Lavagem · Lubrificação · Calibragem (30 dias cada)
+// ══════════════════════════════════════════════════════════════
+var _higServicos   = [];
+var _higHistorico  = {};
+var _higCarregado  = false;
+var _higFiltroAtivo = null;
+
+// Nomes dos serviços de higiene (match parcial, case-insensitive)
+var _HIG_NOMES = ['LAVAGEM', 'LUBRIFICAÇÃO', 'LUBRIFICACAO', 'CALIBRAGEM', 'CALIBRAÇÃO', 'CALIBRACAO'];
+function _higEhServico(srv) {
+  var n = (srv.nome || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+  return _HIG_NOMES.some(function(h){ return n.indexOf(h.normalize('NFD').replace(/[̀-ͯ]/g,'')) >= 0; });
+}
+
+function _higCalcStatus(placa, srv) {
+  var key  = placa + '::' + srv.id;
+  var exec = _higHistorico[key];
+  var hoje = new Date(); hoje.setHours(0,0,0,0);
+  if (!exec || !exec.dataExecucao) return { status:'pend', proxData:null, faltam:null, exec:exec };
+  var p = exec.dataExecucao.split('-');
+  var dataUlt = new Date(Number(p[0]), Number(p[1])-1, Number(p[2]));
+  dataUlt.setHours(0,0,0,0);
+  var proxData = new Date(dataUlt);
+  proxData.setDate(proxData.getDate() + (parseInt(srv.ciclo)||30));
+  var faltam = Math.round((proxData - hoje) / 86400000);
+  var status = faltam < 0 ? 'venc' : faltam <= 10 ? 'warn' : 'ok';
+  return { status, proxData, faltam, exec, dataUlt };
+}
+
+function _higToggleFiltro(st) {
+  _higFiltroAtivo = (_higFiltroAtivo === st) ? null : st;
+  var label = { venc:'Vencidas', warn:'A Vencer', ok:'Em Dia', pend:'Sem Registro' };
+  var fl = document.getElementById('hig-filtro-label');
+  var fn = document.getElementById('hig-filtro-nome');
+  if (fl) fl.style.display = _higFiltroAtivo ? 'flex' : 'none';
+  if (fn) fn.textContent = _higFiltroAtivo ? (label[_higFiltroAtivo]||'') : '';
+  _higRenderCorpo();
+}
+window._higFiltroAtivo = undefined;
+Object.defineProperty(window, '_higFiltroAtivo', {
+  get: function(){ return _higFiltroAtivo; },
+  set: function(v){ _higFiltroAtivo = v; },
+  configurable: true
+});
+
+async function carregarQuadroHigiene(forcar) {
+  if (_higCarregado && !forcar) { _higRenderCorpo(); return; }
+  var corpo = document.getElementById('hig-corpo');
+  if (!corpo) return;
+  corpo.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text3);">Carregando...</div>';
+  document.getElementById('hig-ultima-atualiz').textContent = '⏳ Buscando...';
+  try {
+    var snapSrv  = await getDocs(collection(db, 'servicos_cadastro'));
+    var snapHist = await getDocs(collection(db, 'servicos_historico'));
+
+    _higServicos = [];
+    snapSrv.forEach(function(d) {
+      var dd = d.data();
+      if (dd.ativo !== false && _higEhServico(dd)) {
+        _higServicos.push(Object.assign({ id: d.id }, dd));
+      }
+    });
+
+    _higHistorico = {};
+    snapHist.forEach(function(d) {
+      var dd = d.data();
+      if (!_higServicos.find(function(s){ return s.id === dd.servicoId; })) return;
+      var key = dd.placa + '::' + dd.servicoId;
+      if (!_higHistorico[key] || dd.dataRegistro > _higHistorico[key].dataRegistro) {
+        _higHistorico[key] = { dataRegistro: dd.dataRegistro||'', dataExecucao: dd.dataExecucao||'', os: dd.os||'', tecnico: dd.tecnico||'' };
+      }
+    });
+
+    _higCarregado = true;
+    document.getElementById('hig-ultima-atualiz').textContent =
+      'Atualizado: ' + new Date().toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+    _higRenderCorpo();
+  } catch(e) {
+    corpo.innerHTML = '<div style="padding:40px;text-align:center;color:#ef4444;">Erro: ' + e.message + '</div>';
+    document.getElementById('hig-ultima-atualiz').textContent = '⚠ Erro';
+  }
+}
+
+function _higRenderCorpo() {
+  var corpo = document.getElementById('hig-corpo');
+  if (!corpo) return;
+  if (!_higServicos.length) {
+    corpo.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text3);">Nenhum serviço de Lavagem/Lubrificação/Calibragem cadastrado.<br><span style="font-size:11px;">Verifique o cadastro em Serviços.</span></div>';
+    return;
+  }
+
+  var todos = (typeof TODOS !== 'undefined') ? TODOS : [];
+  var _filtroOp = document.getElementById('filtro-operacao')?.value || '';
+  var srvs = _higServicos;
+
+  // Agrupar veículos por tipo
+  var grupos = {}; // tipo → { FROTA:[], TERCEIRO:[] }
+  todos.forEach(function(v) {
+    if (v.ativo === false) return;
+    if (_filtroOp && (v.operacao || 'POÇOS DE CALDAS') !== _filtroOp) return;
+    var tipo = (v.tipo||'').toUpperCase() || 'OUTROS';
+    if (!grupos[tipo]) grupos[tipo] = { FROTA:[], TERCEIRO:[] };
+    var isFrota = (typeof FROTA !== 'undefined') && FROTA.some(function(f){ return f.placa === v.placa; });
+    grupos[tipo][isFrota ? 'FROTA' : 'TERCEIRO'].push(v);
+  });
+
+  var kv=0, kw=0, ko=0, kp=0;
+  var html = '';
+  var tiposOrdem = ['BITRUCK','CAVALO MECÂNICO','CAVALO','CARRETA'].concat(Object.keys(grupos).sort());
+  var vistos = {};
+
+  tiposOrdem.forEach(function(tipo) {
+    if (vistos[tipo] || !grupos[tipo]) return;
+    vistos[tipo] = true;
+    ['FROTA','TERCEIRO'].forEach(function(forca) {
+      var veics = grupos[tipo][forca] || [];
+      if (!veics.length) return;
+
+      // Calcular KPIs e filtrar
+      var rowsHtml = '';
+      veics.forEach(function(v) {
+        var placa = v.placa;
+        var statusCells = srvs.map(function(srv){ return _higCalcStatus(placa, srv).status; });
+        statusCells.forEach(function(st) {
+          if      (st==='venc') { kv++; }
+          else if (st==='warn') { kw++; }
+          else if (st==='pend') { kp++; }
+          else                  { ko++; }
+        });
+        if (_higFiltroAtivo && statusCells.indexOf(_higFiltroAtivo) < 0) return;
+
+        var cells = srvs.map(function(srv) {
+          var c = _higCalcStatus(placa, srv);
+          var bgM = { venc:'#ef4444', warn:'#f59e0b', ok:'#22c55e', pend:'#94a3b8' };
+          var bg  = bgM[c.status] || '#94a3b8';
+          var srvIdEsc  = srv.id.replace(/'/g,"&#39;");
+          var srvNomEsc = (srv.nome||'').replace(/'/g,"&#39;");
+          var placaEsc  = placa.replace(/'/g,"&#39;");
+
+          if (c.status === 'pend') {
+            return '<div onclick="window._higAbrirModal(\''+placaEsc+'\',\''+srvIdEsc+'\',\''+srvNomEsc+'\')"'
+              + ' style="padding:10px;background:'+bg+';border-left:1px solid rgba(0,0,0,.08);text-align:center;cursor:pointer;transition:filter .15s;"'
+              + ' onmouseover="this.style.filter=\'brightness(.85)\'" onmouseout="this.style.filter=\'none\'">'
+              + '<span style="color:rgba(255,255,255,.8);font-size:11px;font-style:italic;">Sem registro</span>'
+              + '</div>';
+          }
+          var sign = c.faltam < 0 ? '−' : '+';
+          var diasDestaque = '<div style="font-size:22px;font-weight:900;color:#000;line-height:1.05;letter-spacing:-.5px;">'
+            + sign + Math.abs(c.faltam) + ' dias</div>';
+          var proxLine = c.proxData
+            ? '<div style="font-size:13px;font-weight:700;color:#000;opacity:.75;margin-top:5px;line-height:1.2;">'
+              + '<span style="font-size:9px;opacity:.6;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-right:3px;">Próx.</span>'
+              + c.proxData.toLocaleDateString('pt-BR') + '</div>' : '';
+          var ultLine = c.exec && c.exec.dataExecucao
+            ? '<div style="font-size:13px;font-weight:600;color:#000;opacity:.5;margin-top:3px;line-height:1.2;">'
+              + '<span style="font-size:9px;opacity:.8;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-right:3px;">Últ.</span>'
+              + c.exec.dataExecucao.split('-').reverse().join('/') + '</div>' : '';
+          var osBadge = c.exec && c.exec.os
+            ? '<div style="margin-top:5px;"><span style="background:rgba(0,0,0,.15);color:#000;border-radius:4px;padding:2px 8px;font-size:9px;font-weight:700;">' + c.exec.os + '</span></div>'
+            : '<div style="margin-top:5px;"><button onclick="event.stopPropagation();window._higAbrirModal(\''+placaEsc+'\',\''+srvIdEsc+'\',\''+srvNomEsc+'\')" '
+              + 'style="font-size:9px;font-weight:700;background:rgba(0,0,0,.15);border:1px solid rgba(0,0,0,.25);color:#000;border-radius:4px;padding:2px 6px;cursor:pointer;">+ Reg.</button></div>';
+
+          return '<div onclick="window._higAbrirModal(\''+placaEsc+'\',\''+srvIdEsc+'\',\''+srvNomEsc+'\')"'
+            + ' style="padding:10px;background:'+bg+';border-left:1px solid rgba(0,0,0,.08);cursor:pointer;transition:filter .15s;"'
+            + ' onmouseover="this.style.filter=\'brightness(.92)\'" onmouseout="this.style.filter=\'none\'">'
+            + diasDestaque + proxLine + ultLine + osBadge
+            + '</div>';
+        }).join('');
+
+        // Coluna veículo
+        var nfrStr  = String(v.nfr||'').padStart(2,'0');
+        var marcaMod = ((v.marca||'')+' '+(v.modelo||'')).trim();
+        var kmStr   = '';
+        if (typeof _kmOdometro !== 'undefined' && _kmOdometro[placa] && _kmOdometro[placa].kmFinal) {
+          kmStr = '<div style="font-size:10px;color:var(--blue);margin-top:2px;">'+
+            parseInt(_kmOdometro[placa].kmFinal).toLocaleString('pt-BR')+' km</div>';
+        }
+        var vCell = '<div style="padding:10px 12px;border-right:1px solid var(--border);display:flex;flex-direction:column;justify-content:center;">'
+          + '<div style="font-size:22px;font-weight:900;font-family:\'Barlow Condensed\',sans-serif;letter-spacing:1px;line-height:1;">' + nfrStr + '</div>'
+          + '<div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;">Nº ' + forca + '</div>'
+          + '<div style="font-size:14px;font-weight:700;font-family:\'Barlow Condensed\',sans-serif;letter-spacing:.8px;margin-top:4px;">' + placa + '</div>'
+          + '<div style="font-size:10px;color:var(--text3);">' + marcaMod + '</div>'
+          + kmStr + '</div>';
+
+        rowsHtml += '<div style="display:grid;grid-template-columns:170px repeat('+srvs.length+',1fr);border-bottom:1px solid var(--border);min-height:90px;">'
+          + vCell + cells + '</div>';
+      });
+
+      if (!rowsHtml) return;
+
+      // Cabeçalho do grupo
+      var thSrvs = srvs.map(function(s) {
+        var nomeAbrev = (s.nome||s.id).replace(/\s*-\s*\d+\s*DIAS?/i,'').trim();
+        return '<div style="padding:8px 10px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;'
+          + 'color:var(--text2);text-align:center;border-left:1px solid var(--border);line-height:1.3;">'
+          + nomeAbrev + '<div style="font-size:9px;font-weight:500;color:var(--text3);text-transform:none;letter-spacing:0;">Ciclo: '+(s.ciclo||30)+' dias</div></div>';
+      }).join('');
+
+      html += '<div style="margin-bottom:20px;border:1px solid var(--border);border-radius:10px;overflow:hidden;">'
+        + '<div style="background:var(--bg3);padding:8px 14px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text2);border-bottom:1px solid var(--border);">'
+        + tipo + ' <span style="font-weight:400;opacity:.6;font-size:10px;text-transform:none;">— ' + forca + ' · ' + veics.length + ' veículos</span></div>'
+        + '<div style="display:grid;grid-template-columns:170px repeat('+srvs.length+',1fr);background:var(--bg2);border-bottom:1px solid var(--border);">'
+        + '<div style="padding:8px 10px;font-size:10px;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.04em;">Veículo</div>'
+        + thSrvs + '</div>'
+        + rowsHtml + '</div>';
+    });
+  });
+
+  // Atualizar KPIs
+  var el = function(id){ return document.getElementById(id); };
+  if (el('hig-kpi-venc-val')) el('hig-kpi-venc-val').textContent = kv;
+  if (el('hig-kpi-warn-val')) el('hig-kpi-warn-val').textContent = kw;
+  if (el('hig-kpi-ok-val'))   el('hig-kpi-ok-val').textContent   = ko;
+  if (el('hig-kpi-pend-val')) el('hig-kpi-pend-val').textContent = kp;
+
+  corpo.innerHTML = html || '<div style="padding:40px;text-align:center;color:var(--text3);">Nenhum veículo para exibir.</div>';
+}
+
+// Modal de registro de higiene (reutiliza lógica do Preventivas)
+window._higAbrirModal = function(placa, servicoId, servicoNome) {
+  // Reutiliza o modal do Preventivas com os dados corretos
+  if (typeof abrirModalPrev === 'function') {
+    // Injeta temporariamente o serviço em _prevHistorico/_prevServicos para o modal funcionar
+    if (!_prevServicos.find(function(s){ return s.id === servicoId; })) {
+      var srv = _higServicos.find(function(s){ return s.id === servicoId; });
+      if (srv) _prevServicos.push(srv);
+    }
+    var key = placa + '::' + servicoId;
+    if (!_prevHistorico[key] && _higHistorico[key]) _prevHistorico[key] = _higHistorico[key];
+    abrirModalPrev(placa, servicoId, servicoNome);
+    // Após salvar, também atualiza higiene
+    var origConfirm = window.confirmarExecPrev;
+    window.confirmarExecPrev = async function() {
+      await origConfirm();
+      _higCarregado = false;
+      carregarQuadroHigiene();
+      window.confirmarExecPrev = origConfirm;
+    };
+  }
+};
+
+window.carregarQuadroHigiene = carregarQuadroHigiene;
+window._higToggleFiltro      = _higToggleFiltro;
 
 
 </script>
