@@ -6916,9 +6916,9 @@ async function buscarKmAtualFrota() {
     datas.push(d.toISOString().substring(0, 10));
   }
 
-  const mapa = {}; // placa → { kmFinal, data }
+  const mapa = {}; // placa → { kmFinal, data, fonte }
 
-  // Buscar em lotes de 10 (Firestore limit por consulta getDoc em paralelo)
+  // ── Fonte 1: programacao_dias (abastecimentos) — Poços de Caldas ──
   const LOTE = 10;
   for (let i = 0; i < datas.length; i += LOTE) {
     const lote = datas.slice(i, i + LOTE);
@@ -6932,13 +6932,34 @@ async function buscarKmAtualFrota() {
         const kmF = parseInt(reg.kmFinal) || 0;
         if (!kmF) return;
         const dataReg = lote[idx];
-        // Manter o maior kmFinal encontrado (= mais recente/maior odômetro)
         if (!mapa[placa] || kmF > mapa[placa].kmFinal) {
-          mapa[placa] = { kmFinal: kmF, data: dataReg };
+          mapa[placa] = { kmFinal: kmF, data: dataReg, fonte: 'abastecimento' };
         }
       });
     });
   }
+
+  // ── Fonte 2: telemetria_veiculos — hodômetro para veículos sem registro de abastecimento ──
+  // Cobre veículos de outras operações (ex: Corumbá) que não passam pelo painel de produtividade
+  try {
+    const telSnap = await getDocs(collection(db, 'telemetria_veiculos'));
+    telSnap.forEach(d => {
+      const td = d.data();
+      const placa = td.placa || d.id;
+      if (!placa) return;
+      // Usar hodometro ou odometro (campo pode variar conforme a integração)
+      const hod = parseInt(td.hodometro || td.odometro || 0);
+      if (!hod) return;
+      // Só preencher se ainda não tem dado de abastecimento (que é mais preciso)
+      if (!mapa[placa]) {
+        const dataUpd = (td.updatedAt || td.timestamp || '').substring(0, 10) || hoje.toISOString().substring(0, 10);
+        mapa[placa] = { kmFinal: hod, data: dataUpd, fonte: 'telemetria' };
+      }
+    });
+  } catch(e) {
+    console.warn('buscarKmAtualFrota: erro ao buscar telemetria para complementar KM:', e);
+  }
+
   return mapa;
 }
 
@@ -7122,7 +7143,8 @@ function renderTabelaKm() {
 
   tbody.innerHTML = linhas.map(l => {
     const kmAtualStr = l.kmAtual ? l.kmAtual.toLocaleString('pt-BR') + ' km' : '<span style="color:var(--text3)">—</span>';
-    const kmDataStr  = l.kmInfo  ? `<div style="font-size:10px;color:var(--text3);">${l.kmInfo.data.split('-').reverse().join('/')}</div>` : '';
+    const kmFonte    = l.kmInfo?.fonte === 'telemetria' ? '<div style="font-size:9px;color:var(--blue);opacity:.8;margin-top:1px;">📡 Telemetria</div>' : '';
+    const kmDataStr  = l.kmInfo  ? `<div style="font-size:10px;color:var(--text3);">${l.kmInfo.data.split('-').reverse().join('/')}</div>${kmFonte}` : '';
     const kmUltStr   = l.kmUltimo ? l.kmUltimo.toLocaleString('pt-BR') + ' km' : '<span style="color:var(--text3)">—</span>';
     const kmProxStr  = l.kmProximo ? l.kmProximo.toLocaleString('pt-BR') + ' km' : '<span style="color:var(--text3)">—</span>';
     const cicloStr   = l.srv.ciclo ? l.srv.ciclo.toLocaleString('pt-BR') + ' km' : '—';
