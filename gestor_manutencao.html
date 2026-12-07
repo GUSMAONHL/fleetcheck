@@ -577,6 +577,13 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
     <div class="topbar-title" id="page-title">Inspeções de Rampa</div>
     <div class="topbar-right">
       <div class="topbar-date" id="topbar-date"></div>
+      <!-- Filtro de operação -->
+      <select id="filtro-operacao" onchange="aplicarFiltroOperacao()" style="padding:6px 10px;border-radius:8px;border:.5px solid var(--border2);background:var(--bg2);font-size:12px;color:var(--text2);font-family:inherit;cursor:pointer;min-width:140px;">
+        <option value="">Todas as operações</option>
+      </select>
+      <button onclick="abrirModalOperacoes()" style="display:flex;align-items:center;padding:6px 8px;border-radius:8px;border:.5px solid var(--border2);background:var(--bg2);color:var(--text3);cursor:pointer;" title="Gerenciar operações">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 010 14.14M4.93 4.93a10 10 0 000 14.14"/></svg>
+      </button>
       <button onclick="abrirImportarPAR()" style="display:flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;border:.5px solid #5a4a2a;background:var(--bg2);font-size:12px;font-weight:500;color:#c8962a;cursor:pointer;" title="Importar folha PAR — Freios, Suspensão ou Pneus">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         Importar PAR
@@ -2797,6 +2804,7 @@ async function carregarVeiculosFirebase() {
         marca:    v.marca    || '',
         modelo:   v.modelo   || '',
         datapar:  v.datapar  || '',
+        operacao: v.operacao || 'POÇOS DE CALDAS',
         criadoEm: v.criadoEm || null,
         _semBloco: !v.bloco   // marca fantasmas: vieram do Firestore sem bloco real
       };
@@ -2826,6 +2834,7 @@ function injetarVeiculosNovosNaGrade() {
 }
 
 // Carga inicial + ativar listeners
+carregarOperacoes();
 carregarVeiculosFirebase().then(() => carregarDados()).then(() => {
   injetarVeiculosNovosNaGrade(); // injetar APÓS DOM da grade estar pronto
   _realtimeReady = true;
@@ -3444,6 +3453,7 @@ function abrirModalNovoVeiculo() {
   document.getElementById('nv-nfr').value   = '';
   document.getElementById('nv-placa').value  = '';
   document.getElementById('nv-bloco').value  = 'FROTA';
+  _atualizarSelectsOperacao();
   document.getElementById('nv-tipo').value   = 'BITRUCK';
   const marcaEl   = document.getElementById('nv-marca');
   const modeloEl  = document.getElementById('nv-modelo');
@@ -3460,13 +3470,14 @@ function fecharModalNovoVeiculo() {
 }
 
 async function salvarNovoVeiculo() {
-  const nfr    = parseInt(document.getElementById('nv-nfr').value);
-  const placa  = document.getElementById('nv-placa').value.trim().toUpperCase();
-  const bloco  = document.getElementById('nv-bloco').value;
-  const tipo   = document.getElementById('nv-tipo').value;
-  const marca  = (document.getElementById('nv-marca')?.value||'').trim().toUpperCase();
-  const modelo = (document.getElementById('nv-modelo')?.value||'').trim().toUpperCase();
-  const datapar= (document.getElementById('nv-datapar')?.value||'').trim().toUpperCase();
+  const nfr      = parseInt(document.getElementById('nv-nfr').value);
+  const placa    = document.getElementById('nv-placa').value.trim().toUpperCase();
+  const bloco    = document.getElementById('nv-bloco').value;
+  const tipo     = document.getElementById('nv-tipo').value;
+  const marca    = (document.getElementById('nv-marca')?.value||'').trim().toUpperCase();
+  const modelo   = (document.getElementById('nv-modelo')?.value||'').trim().toUpperCase();
+  const datapar  = (document.getElementById('nv-datapar')?.value||'').trim().toUpperCase();
+  const operacao = (document.getElementById('nv-operacao')?.value||'').trim();
 
   if (!nfr || nfr < 1)  { alert('Informe um número de frota válido.'); return; }
   if (!placa)            { alert('Informe a placa do veículo.'); return; }
@@ -3482,12 +3493,12 @@ async function salvarNovoVeiculo() {
 
   try {
     // Salvar no Firebase
-    const docData = { nfr, placa, tipo, bloco, marca, modelo, ativo: true, criadoEm: new Date().toISOString() };
+    const docData = { nfr, placa, tipo, bloco, marca, modelo, operacao, ativo: true, criadoEm: new Date().toISOString() };
     if (datapar) docData.datapar = datapar;
     await setDoc(doc(db, 'veiculos', placa), docData);
 
     // Adicionar em memória e re-renderizar sem recarregar tudo
-    const novoV = { nfr, placa, tipo, bloco, marca, modelo, datapar: datapar||'', criadoEm: new Date().toISOString() };
+    const novoV = { nfr, placa, tipo, bloco, marca, modelo, operacao, datapar: datapar||'', criadoEm: new Date().toISOString() };
     if (bloco === 'FROTA') FROTA.push(novoV);
     else TERCEIRO.push(novoV);
     TODOS.push(novoV);
@@ -3706,6 +3717,110 @@ window.confirmarInativar   = confirmarInativar;
 window.abrirModalNovoVeiculo = abrirModalNovoVeiculo;
 window.fecharModalNovoVeiculo = fecharModalNovoVeiculo;
 window.salvarNovoVeiculo = salvarNovoVeiculo;
+
+// ── OPERAÇÕES ──
+let _operacoesList = []; // cache local das operações
+
+async function carregarOperacoes() {
+  try {
+    const snap = await getDocs(collection(db, 'operacoes'));
+    _operacoesList = snap.docs.map(d => d.data().nome).filter(Boolean).sort();
+    if (!_operacoesList.includes('POÇOS DE CALDAS')) {
+      // Garante que Poços de Caldas existe sempre
+      await setDoc(doc(db, 'operacoes', 'POCOS_DE_CALDAS'), { nome: 'POÇOS DE CALDAS', criadoEm: new Date().toISOString() });
+      _operacoesList.unshift('POÇOS DE CALDAS');
+    }
+  } catch(e) {
+    _operacoesList = ['POÇOS DE CALDAS'];
+  }
+  _atualizarSelectsOperacao();
+}
+
+function _operacoesParaOptions(selecionado) {
+  const base = `<option value="">— Selecione —</option>`;
+  return base + _operacoesList.map(op =>
+    `<option value="${op}" ${op === selecionado ? 'selected' : ''}>${op}</option>`
+  ).join('');
+}
+
+function _atualizarSelectsOperacao() {
+  // Select do filtro na topbar
+  const filtroEl = document.getElementById('filtro-operacao');
+  if (filtroEl) {
+    const val = filtroEl.value;
+    filtroEl.innerHTML = '<option value="">Todas as operações</option>' +
+      _operacoesList.map(op => `<option value="${op}" ${op===val?'selected':''}>${op}</option>`).join('');
+  }
+  // Select do modal de novo veículo
+  const nvEl = document.getElementById('nv-operacao');
+  if (nvEl) nvEl.innerHTML = _operacoesParaOptions(nvEl.value);
+}
+
+function aplicarFiltroOperacao() {
+  const op = document.getElementById('filtro-operacao')?.value || '';
+  // Mostra/esconde linhas na grade principal
+  document.querySelectorAll('[data-placa]').forEach(row => {
+    const placa = row.dataset.placa;
+    const v = TODOS.find(x => x.placa === placa);
+    if (!op || (v && (v.operacao || 'POÇOS DE CALDAS') === op)) {
+      row.style.display = '';
+    } else {
+      row.style.display = 'none';
+    }
+  });
+  // Recalcula KPIs com veículos visíveis
+  atualizarKPIs();
+}
+window.aplicarFiltroOperacao = aplicarFiltroOperacao;
+
+// Modal de gerenciamento de operações
+function abrirModalOperacoes() {
+  _renderModalOperacoes();
+  document.getElementById('modal-operacoes-ov').style.display = 'flex';
+}
+function fecharModalOperacoes() {
+  document.getElementById('modal-operacoes-ov').style.display = 'none';
+}
+function _renderModalOperacoes() {
+  const lista = document.getElementById('op-lista');
+  if (!lista) return;
+  lista.innerHTML = _operacoesList.map(op => `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);">
+      <span style="font-size:13px;font-weight:500;">${op}</span>
+      ${op === 'POÇOS DE CALDAS' ? '<span style="font-size:10px;color:var(--text3);">padrão</span>' :
+        `<button onclick="excluirOperacao('${op}')" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:16px;" title="Excluir">✕</button>`}
+    </div>`).join('') || '<div style="color:var(--text3);font-size:13px;">Nenhuma operação cadastrada.</div>';
+}
+async function salvarNovaOperacao() {
+  const inp = document.getElementById('op-nova-inp');
+  const nome = inp?.value.trim().toUpperCase();
+  if (!nome) return;
+  if (_operacoesList.includes(nome)) { alert('Operação já existe.'); return; }
+  const id = nome.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,'_').replace(/[^A-Z0-9_]/g,'');
+  await setDoc(doc(db, 'operacoes', id), { nome, criadoEm: new Date().toISOString() });
+  _operacoesList.push(nome);
+  _operacoesList.sort();
+  inp.value = '';
+  _renderModalOperacoes();
+  _atualizarSelectsOperacao();
+  showToast('Operação "' + nome + '" criada!');
+}
+async function excluirOperacao(nome) {
+  if (!confirm(`Excluir a operação "${nome}"? Os veículos vinculados a ela não serão alterados.`)) return;
+  const id = nome.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,'_').replace(/[^A-Z0-9_]/g,'');
+  await setDoc(doc(db, 'operacoes', id), { _deleted: true }, { merge: true });
+  _operacoesList = _operacoesList.filter(o => o !== nome);
+  _renderModalOperacoes();
+  _atualizarSelectsOperacao();
+  showToast('Operação removida.');
+}
+window.abrirModalOperacoes = abrirModalOperacoes;
+window.fecharModalOperacoes = fecharModalOperacoes;
+window.salvarNovaOperacao = salvarNovaOperacao;
+window.excluirOperacao = excluirOperacao;
+
+// Helper para gerar options nos selects de edição da tabela
+window._operacoesParaOptions = _operacoesParaOptions;
 
 // ── IMPORTAÇÃO DATAPAR via XLSX ──
 // Input de arquivo oculto — reutilizado a cada clique
@@ -5834,6 +5949,7 @@ async function carregarGerenciamentoVeiculos() {
         <td><span style="display:inline-flex;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:500;background:${v.bloco==='FROTA'?'#E6F1FB':'#FAEEDA'};color:${v.bloco==='FROTA'?'#0C447C':'#633806'};">${v.bloco||'—'}</span></td>
         <td><input class="vg-inp" id="vg-marca-${v.placa}" value="${v.marca||''}" placeholder="Marca" oninput="this.value=this.value.toUpperCase()"></td>
         <td><input class="vg-inp" id="vg-modelo-${v.placa}" value="${v.modelo||''}" placeholder="Modelo" oninput="this.value=this.value.toUpperCase()"></td>
+        <td><select class="vg-inp" id="vg-operacao-${v.placa}" style="min-width:130px;">${_operacoesParaOptions(v.operacao||'')}</select></td>
         <td><button class="vg-save-btn" onclick="salvarVeiculoEdicao('${v.placa}')">Salvar</button></td>
       </tr>`;
     }).join('');
@@ -5844,16 +5960,17 @@ async function carregarGerenciamentoVeiculos() {
 }
 
 async function salvarVeiculoEdicao(placa) {
-  const marca   = document.getElementById('vg-marca-' + placa)?.value.trim().toUpperCase() || '';
-  const modelo  = document.getElementById('vg-modelo-' + placa)?.value.trim().toUpperCase() || '';
+  const marca     = document.getElementById('vg-marca-' + placa)?.value.trim().toUpperCase() || '';
+  const modelo    = document.getElementById('vg-modelo-' + placa)?.value.trim().toUpperCase() || '';
+  const operacao  = document.getElementById('vg-operacao-' + placa)?.value || '';
   const datapar = document.getElementById('vg-datapar-' + placa)?.value.trim().toUpperCase() || '';
   try {
-    const upd = { marca, modelo };
+    const upd = { marca, modelo, operacao };
     if (datapar) upd.datapar = datapar;
     await setDoc(doc(db,'veiculos', placa), upd, { merge: true });
     // Atualizar em memória
     const v = TODOS.find(x => x.placa === placa);
-    if (v) { v.marca = marca; v.modelo = modelo; if (datapar) v.datapar = datapar; }
+    if (v) { v.marca = marca; v.modelo = modelo; v.operacao = operacao; if (datapar) v.datapar = datapar; }
     showToast(placa + ' — dados atualizados!');
   } catch(e) {
     alert('Erro ao salvar: ' + (e?.message||e));
@@ -8965,6 +9082,33 @@ window.excluirRegistroPrev       = excluirRegistroPrev;
     </div>
   </div>
 </div>
+<!-- MODAL OPERAÇÕES -->
+<div id="modal-operacoes-ov" style="display:none;position:fixed;inset:0;background:rgba(5,10,20,.75);z-index:999;align-items:center;justify-content:center;" onclick="if(event.target===this)fecharModalOperacoes()">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;width:420px;max-width:95vw;overflow:hidden;">
+    <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 010 14.14M4.93 4.93a10 10 0 000 14.14"/></svg>
+        <span style="font-size:15px;font-weight:500;color:var(--text);">Gerenciar Operações</span>
+      </div>
+      <button onclick="fecharModalOperacoes()" style="background:none;border:none;color:var(--text2);font-size:20px;cursor:pointer;padding:0;">✕</button>
+    </div>
+    <div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;">
+      <div style="font-size:11px;color:var(--text3);">Operações são os centros de atuação dos veículos (ex: Poços de Caldas, Corumbá, Matriz).</div>
+      <div id="op-lista" style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;"></div>
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div style="font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.7px;color:var(--text3);margin-bottom:8px;">Nova operação</div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="op-nova-inp" placeholder="Ex: CORUMBÁ, MATRIZ..." oninput="this.value=this.value.toUpperCase()" style="flex:1;padding:8px 10px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);font-size:13px;color:var(--text);font-family:inherit;" onkeydown="if(event.key==='Enter')salvarNovaOperacao()">
+          <button onclick="salvarNovaOperacao()" style="padding:8px 16px;border-radius:7px;border:none;background:#185FA5;color:#fff;font-size:13px;font-weight:500;cursor:pointer;">Adicionar</button>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--border);">
+      <button onclick="fecharModalOperacoes()" style="padding:7px 18px;border-radius:7px;border:1px solid var(--border);background:none;color:var(--text2);font-size:13px;cursor:pointer;">Fechar</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL NOVO VEÍCULO -->
 <div id="modal-novo-veiculo-ov" style="display:none;position:fixed;inset:0;background:rgba(5,10,20,.75);z-index:999;align-items:center;justify-content:center;" onclick="if(event.target===this)fecharModalNovoVeiculo()">
   <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;width:460px;max-width:95vw;overflow:hidden;">
@@ -9024,6 +9168,13 @@ window.excluirRegistroPrev       = excluirRegistroPrev;
       <div style="display:flex;flex-direction:column;gap:5px;">
         <label style="font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.7px;color:var(--text3);">DATAPAR <span style="text-transform:none;font-weight:400;opacity:.7;">(código RP interno)</span></label>
         <input type="text" id="nv-datapar" placeholder="Ex: 7000, 3041, DWS3948..." oninput="this.value=this.value.toUpperCase()" style="padding:8px 10px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);font-size:13px;color:var(--text);font-family:'Barlow Condensed',sans-serif;letter-spacing:1px;font-weight:600;max-width:220px;">
+      </div>
+      <div style="font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.7px;color:var(--text3);padding-bottom:4px;border-bottom:.5px solid var(--border);margin-top:2px;">Operação</div>
+      <div style="display:flex;flex-direction:column;gap:5px;">
+        <label style="font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.7px;color:var(--text3);">Operação <span style="text-transform:none;font-weight:400;opacity:.7;">(onde o veículo atua)</span></label>
+        <select id="nv-operacao" style="padding:8px 10px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);font-size:13px;color:var(--text);font-family:inherit;">
+          <option value="">— Selecione —</option>
+        </select>
       </div>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--border);">
