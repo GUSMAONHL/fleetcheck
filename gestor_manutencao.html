@@ -2236,16 +2236,21 @@ function renderTermacBadge(placa) {
 }
 
 function atualizarKPIs() {
+  // Rampa é exclusiva de Poços de Caldas — KPIs consideram apenas esses veículos
+  const _todosRampa = TODOS.filter(v => (v.operacao || 'POÇOS DE CALDAS') === 'POÇOS DE CALDAS');
+  const _frotaRampa = FROTA.filter(v => (v.operacao || 'POÇOS DE CALDAS') === 'POÇOS DE CALDAS');
+  const _terceiroRampa = TERCEIRO.filter(v => (v.operacao || 'POÇOS DE CALDAS') === 'POÇOS DE CALDAS');
+
   // Atualizar total de veículos (dinâmico)
   const elTotal = document.getElementById('kpi-total');
-  if (elTotal) elTotal.textContent = TODOS.length;
+  if (elTotal) elTotal.textContent = _todosRampa.length;
   // Atualizar contadores dos blocos
   const elFrota = document.getElementById('bloco-frota-count');
-  if (elFrota) elFrota.textContent = FROTA.length;
+  if (elFrota) elFrota.textContent = _frotaRampa.length;
   const elTerceiro = document.getElementById('bloco-terceiro-count');
-  if (elTerceiro) elTerceiro.textContent = TERCEIRO.length;
+  if (elTerceiro) elTerceiro.textContent = _terceiroRampa.length;
   let ok=0,parc=0,pend=0,atenc=0;
-  TODOS.forEach(v => {
+  _todosRampa.forEach(v => {
     const s = checkState[v.placa];
     const temF1 = s?.f1 != null, temPn = s?.pn != null;
     const temF2 = s?.f2 != null, temSu = s?.su != null;
@@ -2258,7 +2263,7 @@ function atualizarKPIs() {
 
     if ([f1s,pns,f2s,sus].some(x => x==='atencao'||x==='substituir')) atenc++;
   });
-  const _total = TODOS.length;
+  const _total = _todosRampa.length;
   const pct = n => _total > 0 ? Math.round(n/_total*100)+'%' : '0%';
 
   document.getElementById('kpi-ok').textContent      = ok;
@@ -2979,7 +2984,8 @@ function atualizarContadores(bloco) {
     ? ['BITRUCK','CAVALO','CARRETA']
     : ['6X2','6X4','8X2','8X4'];
   tipos.forEach(tipo => {
-    const veics = TODOS.filter(v => v.bloco.toUpperCase() === bloco.toUpperCase() && v.tipo === tipo);
+    // Rampa: contar apenas veículos de Poços de Caldas
+    const veics = TODOS.filter(v => v.bloco.toUpperCase() === bloco.toUpperCase() && v.tipo === tipo && (v.operacao || 'POÇOS DE CALDAS') === 'POÇOS DE CALDAS');
     const total = veics.length;
     let completos = 0, incompletos = 0;
     veics.forEach(v => {
