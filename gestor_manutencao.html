@@ -7690,13 +7690,33 @@ async function carregarQuadroRevisoes() {
               placasSemKm = placasSemKm.filter(function(placa) {
                 const km = abast[placa] && abast[placa].kmFinal;
                 if (km) {
-                  _kmOdometro[placa] = { kmFinal: km, data: docId };
+                  _kmOdometro[placa] = { kmFinal: km, data: docId, fonte: 'abastecimento' };
                   return false; // removida da lista pendente
                 }
                 return true; // ainda pendente
               });
             }
           } catch(e2) { /* ignorar dia sem documento */ }
+        }
+
+        // ── Fallback: telemetria_veiculos para placas ainda sem KM (ex: Corumbá) ──
+        if (placasSemKm.length > 0) {
+          try {
+            const telSnap = await getDocs(collection(db, 'telemetria_veiculos'));
+            telSnap.forEach(function(tdDoc) {
+              const td = tdDoc.data();
+              const placa = td.placa || tdDoc.id;
+              if (!placa || placasSemKm.indexOf(placa) < 0) return;
+              const hod = parseInt(td.hodometro || td.odometro || 0);
+              if (!hod) return;
+              const dataUpd = (td.updatedAt || td.timestamp || '').substring(0, 10)
+                || hoje.toISOString().substring(0, 10);
+              _kmOdometro[placa] = { kmFinal: hod, data: dataUpd, fonte: 'telemetria' };
+              placasSemKm = placasSemKm.filter(function(p){ return p !== placa; });
+            });
+          } catch(eTel) {
+            console.warn('carregarQuadroRevisoes: erro ao buscar telemetria para placas sem KM:', eTel);
+          }
         }
       }
     }
