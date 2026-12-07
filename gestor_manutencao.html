@@ -1500,6 +1500,8 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
                 <th>Nº</th><th>Placa</th><th style="min-width:100px;">DATAPAR</th><th>Tipo</th><th>Bloco</th>
                 <th style="min-width:130px;">Marca</th>
                 <th style="min-width:150px;">Modelo</th>
+                <th style="min-width:130px;">Operação</th>
+                <th style="min-width:140px;">Proprietário</th>
                 <th></th>
               </tr>
             </thead>
@@ -2809,7 +2811,8 @@ async function carregarVeiculosFirebase() {
         marca:    v.marca    || '',
         modelo:   v.modelo   || '',
         datapar:  v.datapar  || '',
-        operacao: v.operacao || 'POÇOS DE CALDAS',
+        operacao:     v.operacao     || 'POÇOS DE CALDAS',
+        proprietario: v.proprietario || '',
         criadoEm: v.criadoEm || null,
         _semBloco: !v.bloco   // marca fantasmas: vieram do Firestore sem bloco real
       };
@@ -3472,6 +3475,8 @@ function abrirModalNovoVeiculo() {
   if (marcaEl)   marcaEl.value   = '';
   if (modeloEl)  modeloEl.value  = '';
   if (dataparEl) dataparEl.value = '';
+  const propEl = document.getElementById('nv-proprietario');
+  if (propEl) propEl.value = '';
   document.getElementById('modal-novo-veiculo-ov').style.display = 'flex';
   setTimeout(() => document.getElementById('nv-nfr').focus(), 100);
 }
@@ -3485,10 +3490,11 @@ async function salvarNovoVeiculo() {
   const placa    = document.getElementById('nv-placa').value.trim().toUpperCase();
   const bloco    = document.getElementById('nv-bloco').value;
   const tipo     = document.getElementById('nv-tipo').value;
-  const marca    = (document.getElementById('nv-marca')?.value||'').trim().toUpperCase();
-  const modelo   = (document.getElementById('nv-modelo')?.value||'').trim().toUpperCase();
-  const datapar  = (document.getElementById('nv-datapar')?.value||'').trim().toUpperCase();
-  const operacao = (document.getElementById('nv-operacao')?.value||'').trim();
+  const marca        = (document.getElementById('nv-marca')?.value||'').trim().toUpperCase();
+  const modelo       = (document.getElementById('nv-modelo')?.value||'').trim().toUpperCase();
+  const datapar      = (document.getElementById('nv-datapar')?.value||'').trim().toUpperCase();
+  const operacao     = (document.getElementById('nv-operacao')?.value||'').trim();
+  const proprietario = (document.getElementById('nv-proprietario')?.value||'').trim().toUpperCase();
 
   if (!nfr || nfr < 1)  { alert('Informe um número de frota válido.'); return; }
   if (!placa)            { alert('Informe a placa do veículo.'); return; }
@@ -3504,12 +3510,12 @@ async function salvarNovoVeiculo() {
 
   try {
     // Salvar no Firebase
-    const docData = { nfr, placa, tipo, bloco, marca, modelo, operacao, ativo: true, criadoEm: new Date().toISOString() };
+    const docData = { nfr, placa, tipo, bloco, marca, modelo, operacao, proprietario, ativo: true, criadoEm: new Date().toISOString() };
     if (datapar) docData.datapar = datapar;
     await setDoc(doc(db, 'veiculos', placa), docData);
 
     // Adicionar em memória e re-renderizar sem recarregar tudo
-    const novoV = { nfr, placa, tipo, bloco, marca, modelo, operacao, datapar: datapar||'', criadoEm: new Date().toISOString() };
+    const novoV = { nfr, placa, tipo, bloco, marca, modelo, operacao, proprietario, datapar: datapar||'', criadoEm: new Date().toISOString() };
     if (bloco === 'FROTA') FROTA.push(novoV);
     else TERCEIRO.push(novoV);
     TODOS.push(novoV);
@@ -6012,6 +6018,7 @@ async function carregarGerenciamentoVeiculos() {
         <td><input class="vg-inp" id="vg-marca-${v.placa}" value="${v.marca||''}" placeholder="Marca" oninput="this.value=this.value.toUpperCase()"></td>
         <td><input class="vg-inp" id="vg-modelo-${v.placa}" value="${v.modelo||''}" placeholder="Modelo" oninput="this.value=this.value.toUpperCase()"></td>
         <td><select class="vg-inp" id="vg-operacao-${v.placa}" style="min-width:130px;">${_operacoesParaOptions(v.operacao||'')}</select></td>
+        <td><input class="vg-inp" id="vg-proprietario-${v.placa}" value="${v.proprietario||''}" placeholder="Proprietário" oninput="this.value=this.value.toUpperCase()" style="min-width:120px;"></td>
         <td><button class="vg-save-btn" onclick="salvarVeiculoEdicao('${v.placa}')">Salvar</button></td>
       </tr>`;
     }).join('');
@@ -6022,17 +6029,18 @@ async function carregarGerenciamentoVeiculos() {
 }
 
 async function salvarVeiculoEdicao(placa) {
-  const marca     = document.getElementById('vg-marca-' + placa)?.value.trim().toUpperCase() || '';
-  const modelo    = document.getElementById('vg-modelo-' + placa)?.value.trim().toUpperCase() || '';
-  const operacao  = document.getElementById('vg-operacao-' + placa)?.value || '';
-  const datapar = document.getElementById('vg-datapar-' + placa)?.value.trim().toUpperCase() || '';
+  const marca        = document.getElementById('vg-marca-' + placa)?.value.trim().toUpperCase() || '';
+  const modelo       = document.getElementById('vg-modelo-' + placa)?.value.trim().toUpperCase() || '';
+  const operacao     = document.getElementById('vg-operacao-' + placa)?.value || '';
+  const datapar      = document.getElementById('vg-datapar-' + placa)?.value.trim().toUpperCase() || '';
+  const proprietario = document.getElementById('vg-proprietario-' + placa)?.value.trim().toUpperCase() || '';
   try {
-    const upd = { marca, modelo, operacao };
+    const upd = { marca, modelo, operacao, proprietario };
     if (datapar) upd.datapar = datapar;
     await setDoc(doc(db,'veiculos', placa), upd, { merge: true });
     // Atualizar em memória
     const v = TODOS.find(x => x.placa === placa);
-    if (v) { v.marca = marca; v.modelo = modelo; v.operacao = operacao; if (datapar) v.datapar = datapar; }
+    if (v) { v.marca = marca; v.modelo = modelo; v.operacao = operacao; v.proprietario = proprietario; if (datapar) v.datapar = datapar; }
     // Atualiza data-operacao na linha do painel para o filtro funcionar imediatamente
     const vrow = document.querySelector(`.vrow[data-placa="${placa}"]`);
     if (vrow) vrow.dataset.operacao = operacao || 'POÇOS DE CALDAS';
@@ -9265,12 +9273,18 @@ window.excluirRegistroPrev       = excluirRegistroPrev;
         <label style="font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.7px;color:var(--text3);">DATAPAR <span style="text-transform:none;font-weight:400;opacity:.7;">(código RP interno)</span></label>
         <input type="text" id="nv-datapar" placeholder="Ex: 7000, 3041, DWS3948..." oninput="this.value=this.value.toUpperCase()" style="padding:8px 10px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);font-size:13px;color:var(--text);font-family:'Barlow Condensed',sans-serif;letter-spacing:1px;font-weight:600;max-width:220px;">
       </div>
-      <div style="font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.7px;color:var(--text3);padding-bottom:4px;border-bottom:.5px solid var(--border);margin-top:2px;">Operação</div>
-      <div style="display:flex;flex-direction:column;gap:5px;">
-        <label style="font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.7px;color:var(--text3);">Operação <span style="text-transform:none;font-weight:400;opacity:.7;">(onde o veículo atua)</span></label>
-        <select id="nv-operacao" style="padding:8px 10px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);font-size:13px;color:var(--text);font-family:inherit;">
-          <option value="">— Selecione —</option>
-        </select>
+      <div style="font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.7px;color:var(--text3);padding-bottom:4px;border-bottom:.5px solid var(--border);margin-top:2px;">Operação & Proprietário</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          <label style="font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.7px;color:var(--text3);">Operação <span style="text-transform:none;font-weight:400;opacity:.7;">(onde atua)</span></label>
+          <select id="nv-operacao" style="padding:8px 10px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);font-size:13px;color:var(--text);font-family:inherit;">
+            <option value="">— Selecione —</option>
+          </select>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          <label style="font-size:10px;font-weight:500;text-transform:uppercase;letter-spacing:.7px;color:var(--text3);">Proprietário <span style="text-transform:none;font-weight:400;opacity:.7;">(dono do veículo)</span></label>
+          <input type="text" id="nv-proprietario" placeholder="Ex: NHL, JOÃO SILVA..." oninput="this.value=this.value.toUpperCase()" style="padding:8px 10px;border-radius:7px;border:1px solid var(--border);background:var(--bg3);font-size:13px;color:var(--text);font-family:inherit;">
+        </div>
       </div>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--border);">
