@@ -6949,19 +6949,30 @@ async function buscarKmAtualFrota() {
 
   // ── Fonte 2: telemetria_veiculos — hodômetro para veículos sem registro de abastecimento ──
   // Cobre veículos de outras operações (ex: Corumbá) que não passam pelo painel de produtividade
+  // IDs no Firestore têm sufixo "-N" (ex: FNW2F07-0) → normalizar removendo sufixo
   try {
     const telSnap = await getDocs(collection(db, 'telemetria_veiculos'));
+    // Mapa inverso: placa normalizada da frota → placa original
+    const frotaPlacas = {};
+    Object.keys(mapa).forEach(p => { frotaPlacas[p.replace(/\s/g,'').toUpperCase().replace(/-\d+$/,'')] = p; });
+    // Também incluir todas as placas da frota ativa para cobrir quem não tem abastecimento
+    (typeof FROTA !== 'undefined' ? FROTA : []).forEach(v => {
+      if (v.ativo === false || !v.placa) return;
+      const norm = v.placa.replace(/\s/g,'').toUpperCase().replace(/-\d+$/,'');
+      if (!frotaPlacas[norm]) frotaPlacas[norm] = v.placa;
+    });
     telSnap.forEach(d => {
       const td = d.data();
-      const placa = td.placa || d.id;
-      if (!placa) return;
-      // Usar hodometro ou odometro (campo pode variar conforme a integração)
+      // Normalizar: remover sufixo -N (ex: FNW2F07-0 → FNW2F07)
+      const placaNorm = (td.placa || d.id || '').replace(/\s/g,'').toUpperCase().replace(/-\d+$/, '');
+      const placaReal = frotaPlacas[placaNorm] || placaNorm;
+      if (!placaReal) return;
       const hod = parseInt(td.hodometro || td.odometro || 0);
       if (!hod) return;
       // Só preencher se ainda não tem dado de abastecimento (que é mais preciso)
-      if (!mapa[placa]) {
-        const dataUpd = (td.updatedAt || td.timestamp || '').substring(0, 10) || hoje.toISOString().substring(0, 10);
-        mapa[placa] = { kmFinal: hod, data: dataUpd, fonte: 'telemetria' };
+      if (!mapa[placaReal]) {
+        const dataUpd = (td.updatedAt || td.atualizadoEm || td.timestamp || '').substring(0, 10) || hoje.toISOString().substring(0, 10);
+        mapa[placaReal] = { kmFinal: hod, data: dataUpd, fonte: 'telemetria' };
       }
     });
   } catch(e) {
