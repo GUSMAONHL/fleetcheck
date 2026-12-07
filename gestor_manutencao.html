@@ -3571,6 +3571,10 @@ function gerarVrow(v) {
 }
 
 function adicionarVeiculoNaGrade(v) {
+  // Rampa é exclusiva de Poços de Caldas — veículos de outras operações não aparecem aqui
+  const opVeiculo = v.operacao || 'POÇOS DE CALDAS';
+  if (opVeiculo !== 'POÇOS DE CALDAS') return;
+
   const gridId = v.bloco === 'FROTA' ? 'grid-frota' : 'grid-terceiro';
   const grid   = document.getElementById(gridId);
   if (!grid) return;
