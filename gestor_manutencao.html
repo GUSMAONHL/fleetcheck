@@ -1498,10 +1498,10 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
             <thead>
               <tr>
                 <th>Nº</th><th>Placa</th><th style="min-width:100px;">DATAPAR</th><th>Tipo</th><th>Bloco</th>
+                <th style="min-width:140px;">Proprietário</th>
                 <th style="min-width:130px;">Marca</th>
                 <th style="min-width:150px;">Modelo</th>
                 <th style="min-width:130px;">Operação</th>
-                <th style="min-width:140px;">Proprietário</th>
                 <th></th>
               </tr>
             </thead>
@@ -6015,10 +6015,10 @@ async function carregarGerenciamentoVeiculos() {
         <td><input class="vg-inp" id="vg-datapar-${v.placa}" value="${v.datapar||''}" placeholder="—" oninput="this.value=this.value.toUpperCase()" style="font-family:'Barlow Condensed',sans-serif;font-weight:700;letter-spacing:.8px;width:90px;"></td>
         <td style="color:var(--text2);">${v.tipo||'—'}</td>
         <td><span style="display:inline-flex;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:500;background:${v.bloco==='FROTA'?'#E6F1FB':'#FAEEDA'};color:${v.bloco==='FROTA'?'#0C447C':'#633806'};">${v.bloco||'—'}</span></td>
+        <td><input class="vg-inp" id="vg-proprietario-${v.placa}" value="${v.proprietario||''}" placeholder="Proprietário" oninput="this.value=this.value.toUpperCase()" style="min-width:120px;"></td>
         <td><input class="vg-inp" id="vg-marca-${v.placa}" value="${v.marca||''}" placeholder="Marca" oninput="this.value=this.value.toUpperCase()"></td>
         <td><input class="vg-inp" id="vg-modelo-${v.placa}" value="${v.modelo||''}" placeholder="Modelo" oninput="this.value=this.value.toUpperCase()"></td>
         <td><select class="vg-inp" id="vg-operacao-${v.placa}" style="min-width:130px;">${_operacoesParaOptions(v.operacao||'')}</select></td>
-        <td><input class="vg-inp" id="vg-proprietario-${v.placa}" value="${v.proprietario||''}" placeholder="Proprietário" oninput="this.value=this.value.toUpperCase()" style="min-width:120px;"></td>
         <td><button class="vg-save-btn" onclick="salvarVeiculoEdicao('${v.placa}')">Salvar</button></td>
       </tr>`;
     }).join('');
