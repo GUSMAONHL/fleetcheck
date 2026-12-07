@@ -3600,15 +3600,25 @@ function gerarVrow(v) {
   const marcaModelo = [v.marca, v.modelo].filter(Boolean).join(' ');
   const datapar = v.datapar || '';
   const operacao = v.operacao || 'POÇOS DE CALDAS';
+  const isPocos = operacao === 'POÇOS DE CALDAS';
+  // Célula de identidade: Poços → NFR em destaque; outras operações → PLACA em destaque
+  const nfrLabel = v.nfr ? `Frota #${nfr}` : 'Sem nº frota';
+  const vcellIdHtml = isPocos
+    ? `<div style="display:flex;flex-direction:column;justify-content:center;min-width:0;">
+        <div class="v-placa-linha">${nfr} - ${placa}</div>
+        <div id="vcell-marcamodelo-${placa}" style="font-size:13px;color:var(--text);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.3px;font-weight:500;">${marcaModelo}</div>
+      </div>`
+    : `<div style="display:flex;flex-direction:column;justify-content:center;min-width:0;">
+        <div style="font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;letter-spacing:2.5px;color:var(--destaque,#fff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${placa}</div>
+        <div style="font-size:11px;color:var(--text-muted,#7a7f9a);letter-spacing:.5px;margin-top:1px;font-weight:500;">${nfrLabel} &nbsp;·&nbsp; ${operacao}</div>
+        <div id="vcell-marcamodelo-${placa}" style="font-size:12px;color:var(--text);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.3px;font-weight:500;">${marcaModelo}</div>
+      </div>`;
   return `<div class="vrow" data-placa="${placa}" data-tipo="${tipo}" data-operacao="${operacao}" onclick="abrirModal('${placa}')">
     <div class="vcell vcell-tipo" id="vcell-tipo-${placa}" style="align-items:center;text-align:center;" onclick="event.stopPropagation();abrirModalJustificativa('${placa}')">
       <div class="vcell-tipo-inner"><div class="v-tipo">${tipo}</div></div>
     </div>
     <div class="vcell vcell-id" id="vcell-id-${placa}">
-      <div style="display:flex;flex-direction:column;justify-content:center;min-width:0;">
-        <div class="v-placa-linha">${nfr} - ${placa}</div>
-        <div id="vcell-marcamodelo-${placa}" style="font-size:13px;color:var(--text);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.3px;font-weight:500;">${marcaModelo}</div>
-      </div>
+      ${vcellIdHtml}
     </div>
     <div class="vcell vcell-check" id="f1-${placa}">
       <div class="v-check-label">Freio 01</div>
