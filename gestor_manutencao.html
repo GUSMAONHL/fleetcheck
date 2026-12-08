@@ -9482,6 +9482,10 @@ function _higRenderCorpo() {
 window._higAbrirModal = function(placa, servicoId, servicoNome) {
   // Reutiliza o modal do Preventivas com os dados corretos
   if (typeof abrirModalPrev === 'function') {
+    // Garante que _prevServicos/_prevHistorico estejam inicializados
+    // (podem ser null se o painel de Preventivas nunca foi aberto)
+    if (!_prevServicos) _prevServicos = [];
+    if (!_prevHistorico) _prevHistorico = {};
     // Injeta temporariamente o serviço em _prevHistorico/_prevServicos para o modal funcionar
     if (!_prevServicos.find(function(s){ return s.id === servicoId; })) {
       var srv = _higServicos.find(function(s){ return s.id === servicoId; });
