@@ -8513,10 +8513,16 @@ async function carregarQuadroPreventivas(forcar) {
       getDocs(collection(db, 'servicos_historico'))
     ]);
 
+    // Nomes de higiene — excluídos do Preventivas (têm painel próprio)
+    var _HIG_EXCL = ['LAVAGEM','LUBRIFICACAO','LUBRIFICAÇÃO','CALIBRAGEM','CALIBRACAO','CALIBRAÇÃO'];
+    function _ehHigiene(dd) {
+      var n = (dd.nome||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+      return _HIG_EXCL.some(function(h){ return n.indexOf(h.normalize('NFD').replace(/[̀-ͯ]/g,''))>=0; });
+    }
     _prevServicos = [];
     snapSrv.forEach(function(d) {
       const dd = d.data();
-      if (dd.unidadeControle === 'DIAS' && dd.ativo !== false) {
+      if (dd.unidadeControle === 'DIAS' && dd.ativo !== false && !_ehHigiene(dd)) {
         _prevServicos.push(Object.assign({ id: d.id }, dd));
       }
     });
