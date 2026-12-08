@@ -726,6 +726,17 @@ tbody td.text-primary { color: var(--text); font-weight: 500; }
         </select>
         <select id="kmr-mes-ini" class="filter-input" style="display:none;" onchange="renderKmRota()" title="Do mês"></select>
         <select id="kmr-mes-fim" class="filter-input" style="display:none;" onchange="renderKmRota()" title="Até o mês"></select>
+        <select id="kmr-forca" class="filter-input" onchange="renderKmRota()" title="Força de trabalho">
+          <option value="">Força: Todas</option>
+          <option value="FROTA">Frota</option>
+          <option value="TERCEIRO">Terceiro</option>
+        </select>
+        <select id="kmr-tipo" class="filter-input" onchange="renderKmRota()" title="Tipo de veículo">
+          <option value="">Tipo: Todos</option>
+          <option value="BT">BT (Bitruck)</option>
+          <option value="TR">TR (Truck)</option>
+          <option value="CV">CV (Cavalo)</option>
+        </select>
         <input type="text" id="kmr-busca" class="filter-input" placeholder="Buscar placa..." oninput="_kmrRenderTabela()" style="width:140px;">
       </div>
       <div class="topbar-filtros-painel" id="topbar-filtros-motoristas">
@@ -10501,6 +10512,12 @@ window.renderKmRota = async function renderKmRota() {
       if (!(o in dmtOrig)) dmtOrig[o] = d;
     });
 
+    // Força e tipo vêm do cadastro de veículos (frota_cadastro), pela placa
+    if (!_veiculosCadastro.length) await _carregarVeiculosCadastro();
+    const cadPlaca = {};
+    _veiculosCadastro.forEach(v => { cadPlaca[(v.placa || '').toString().trim().toUpperCase()] = { forca: (v.forca || '').toString().trim().toUpperCase(), tipo2: (v.tipo2 || '').toString().trim().toUpperCase() }; });
+    const fForca = document.getElementById('kmr-forca').value, fTipo = document.getElementById('kmr-tipo').value;
+
     // carrega as viagens dos dias dos meses mostrados
     const dias = [];
     meses.forEach(m => (porMes[m] || []).forEach(d => dias.push({ mes: m, iso: _volDiaParaChave(d) })));
@@ -10513,8 +10530,11 @@ window.renderKmRota = async function renderKmRota() {
       (viagensDia[i] || []).forEach(v => {
         const placa = (v.placa || '').toString().trim().toUpperCase();
         if (!placa) return;
-        const o = placa in placas ? placas[placa] : (placas[placa] = { placa, tipo: '', meses: {} });
-        if (!o.tipo && v.tipo2) o.tipo = v.tipo2.toString().toUpperCase();
+        const cad = cadPlaca[placa] || {};
+        if (fForca && cad.forca !== fForca) return;
+        if (fTipo && (cad.tipo2 || (v.tipo2 || '').toString().trim().toUpperCase()) !== fTipo) return;
+        const o = placa in placas ? placas[placa] : (placas[placa] = { placa, tipo: '', forca: cad.forca || '', meses: {} });
+        if (!o.tipo) o.tipo = cad.tipo2 || (v.tipo2 ? v.tipo2.toString().toUpperCase() : '');
         const c = o.meses[x.mes] || (o.meses[x.mes] = { km: 0, vg: 0, semDmt: 0 });
         c.vg++;
         const dmt = dmtOD[_kmrChaveOD(v.origem, v.destino)] ?? dmtOrig[_progNormalizarOD(v.origem)];
@@ -10565,7 +10585,8 @@ function _kmrRenderTabela() {
   const sem = Object.entries(semDmtPorMina || {}).sort((a, b) => b[1] - a[1]);
   document.getElementById('kmr-aviso').innerHTML = (sem.length
     ? `<a href="#" onclick="abrirKmrSemDmt();return false;" style="color:#d29922;text-decoration:underline;font-weight:600;">⚠ Viagens sem DMT cadastrado (não entram no KM): ${sem.map(([k, v]) => `${_motEsc(k)} (${v})`).join(' · ')} — clique para ver e cadastrar</a>. `
-    : '') + 'KM = viagens realizadas × DMT da mina (ida e volta). Meses seguem o período de operação das Metas.';
+    : '') + 'KM = viagens realizadas × DMT da mina (ida e volta). Meses seguem o período de operação das Metas.'
+    + ((document.getElementById('kmr-forca').value || document.getElementById('kmr-tipo').value) ? ' Filtros de força/tipo usam o cadastro de veículos (placa sem cadastro fica de fora).' : '');
 }
 
 // ── Viagens sem DMT: lista por rota, com cadastro direto do DMT ──
