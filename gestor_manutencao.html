@@ -10205,7 +10205,7 @@ function _calEventos() {
       if (tipos.length > 0 && tipos.indexOf(categ) < 0) return;
       if (_cal.forca !== 'T' && forca !== _cal.forca) return;
       var key = v.placa + '::' + srv.id;
-      var base = {  placa:v.placa, srvId:srv.id, srvNome:srv.nome, L:L };
+      var base = {  nfr:v.nfr ? String(v.nfr).padStart(2,'0') : '', placa:v.placa, srvId:srv.id, srvNome:srv.nome, L:L };
       var lista = _prevProgList[key] || [];
       lista.forEach(function(r) {
         var d = _prevDataProgEf(r);
@@ -10294,7 +10294,7 @@ function _calRender() {
       + '<div style="font-size:12px;font-weight:' + (hoje ? 800 : 600) + ';color:' + (hoje ? '#f59e0b' : 'var(--text2)') + ';margin-bottom:3px;">' + d + '</div>'
       + lst.slice(0, 4).map(function(e){
           var atras = e.t === 'prog' && e.data < hojeIso;
-          return '<div style="background:' + _CAL_COR[e.t] + ';color:#fff;border-radius:4px;padding:1px 5px;font-size:10px;font-weight:700;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (atras ? 'outline:2px solid #ef4444;' : '') + '">' + e.L + ' · ' + e.placa + '</div>';
+          return '<div style="background:' + _CAL_COR[e.t] + ';color:#fff;border-radius:4px;padding:1px 5px;font-size:10px;font-weight:700;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (atras ? 'outline:2px solid #ef4444;' : '') + '">' + e.L + ' · ' + (e.nfr ? e.nfr + ' · ' : '') + e.placa + '</div>';
         }).join('')
       + (lst.length > 4 ? '<div style="font-size:10px;font-weight:700;color:var(--text3);">+' + (lst.length - 4) + ' mais</div>' : '')
       + '</div>';
@@ -10311,7 +10311,7 @@ function _calRender() {
                   : e.t === 'venc' ? 'venceu há ' + Math.abs(e.faltam) + ' dia(s)' : (e.faltam === 0 ? 'vence hoje' : 'vence em ' + e.faltam + ' dia(s)');
           return '<div onclick="window.abrirDetalhePrev(\'' + pl + '\',\'' + sid + '\',\'' + sn + '\')" style="display:flex;gap:10px;align-items:center;padding:7px 10px;border-radius:8px;border:1px solid var(--border);margin-bottom:5px;cursor:pointer;background:var(--bg2);">'
             + '<span style="background:' + _CAL_COR[e.t] + ';color:#fff;border-radius:4px;padding:2px 8px;font-size:11px;font-weight:700;min-width:78px;text-align:center;">' + _CAL_NOME[e.t] + '</span>'
-            + '<b>' + e.placa + '</b><span style="color:var(--text2);">Preventiva ' + e.L + '</span><span style="color:var(--text3);font-size:12px;">' + det + '</span></div>';
+            + '<b>' + (e.nfr ? e.nfr + ' · ' : '') + e.placa + '</b><span style="color:var(--text2);">Preventiva ' + e.L + '</span><span style="color:var(--text3);font-size:12px;">' + det + '</span></div>';
         }).join('') : '<div style="color:var(--text3);font-size:12px;">Nada neste dia (com os filtros atuais).</div>')
       + '</div>';
   }
