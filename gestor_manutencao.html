@@ -1504,6 +1504,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
             <div style="font-size:12px;color:var(--text3);" id="prev-ultima-atualiz">--</div>
             <button onclick="window.abrirImportarAlcoa()" style="display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;border:1px solid #6366f1;background:rgba(99,102,241,.08);font-size:12px;font-weight:700;color:#6366f1;cursor:pointer;" title="Importar a programação da ALCOA (planilha Ordens PM)">📥 Importar ALCOA</button>
             <button onclick="window.abrirLimparPrev()" style="display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;border:1px solid rgba(239,68,68,.5);background:transparent;font-size:12px;font-weight:600;color:#ef4444;cursor:pointer;" title="Apagar o histórico de Preventiva A e C (com backup)">🧹 Limpar A/C</button>
+            <button onclick="window.abrirCalendarioPrev()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--blue);background:rgba(26,95,212,.08);font-size:12px;font-weight:700;color:var(--blue);cursor:pointer;" title="Calendário mensal de preventivas A/C">📅 Calendário</button>
             <button onclick="window.abrirDashPrev()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--blue);background:rgba(26,95,212,.08);font-size:12px;font-weight:700;color:var(--blue);cursor:pointer;" title="Dash de preventivas: realizado × pendente por mês">📊 Dash</button>
             <button onclick="window.carregarQuadroPreventivas()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);font-size:12px;font-weight:600;color:var(--text2);cursor:pointer;transition:all .15s;"
               onmouseover="this.style.background='var(--blue)';this.style.color='#fff';this.style.borderColor='var(--blue)'"
@@ -10183,6 +10184,139 @@ window.fecharImportarAlcoa = fecharImportarAlcoa;
 window._impLerArquivo      = _impLerArquivo;
 window._impConfirmar       = _impConfirmar;
 
+// ══ CALENDÁRIO DE PREVENTIVAS (A/C) ══
+var _cal = { ano:0, mes:0, letra:'T', vis:{ prog:true, vence:true, venc:true, exec:true }, dia:null, ev:[], antVenc:0, semExec:0 };
+var _CAL_COR  = { prog:'#6366f1', vence:'#f59e0b', venc:'#ef4444', exec:'#16a34a' };
+var _CAL_NOME = { prog:'Programada', vence:'A vencer', venc:'Vencida', exec:'Executada' };
+function _calIso(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+
+function _calEventos() {
+  var ev = [], semExec = 0;
+  if (!_prevServicos || !TODOS.length) return { ev:ev, semExec:0 };
+  TODOS.forEach(function(v) {
+    if (v.ativo === false || !_prevEhPocos(v)) return;
+    var isFrota = (typeof FROTA !== 'undefined') && FROTA.some(function(f){ return f.placa === v.placa; });
+    var forca = isFrota ? 'FROTA' : 'TERCEIRO', categ = _prevTipoToCateg(v.tipo);
+    _prevServicos.forEach(function(srv) {
+      var L = _prevLetraSrv(srv);
+      if (!L) return;
+      var forcas = srv.forcaTrabalho || [], tipos = srv.tiposVeiculo || [];
+      if (forcas.length > 0 && forcas.indexOf(forca) < 0) return;
+      if (tipos.length > 0 && tipos.indexOf(categ) < 0) return;
+      var key = v.placa + '::' + srv.id;
+      var base = {  placa:v.placa, srvId:srv.id, srvNome:srv.nome, L:L };
+      var lista = _prevProgList[key] || [];
+      lista.forEach(function(r) {
+        var d = _prevDataProgEf(r);
+        if (d) ev.push(Object.assign({}, base, { t:'prog', data:d, os:r.os, osAlcoa:r.osAlcoa }));
+      });
+      var c = _prevCalcStatusBase(v.placa, srv);
+      if (c.proxData) ev.push(Object.assign({}, base, { t: c.faltam < 0 ? 'venc' : 'vence', data:_calIso(c.proxData), faltam:c.faltam }));
+      else if (!lista.length) semExec++;
+      if (c.exec && c.exec.dataExecucao) ev.push(Object.assign({}, base, { t:'exec', data:c.exec.dataExecucao, os:c.exec.os, osAlcoa:c.exec.osAlcoa }));
+    });
+  });
+  return { ev:ev, semExec:semExec };
+}
+
+async function abrirCalendarioPrev() {
+  var h = new Date();
+  _cal.ano = h.getFullYear(); _cal.mes = h.getMonth(); _cal.dia = _calIso(h);
+  document.getElementById('cal-prev-ov').style.display = 'flex';
+  document.getElementById('cal-prev-box').innerHTML = '<div style="padding:40px;text-align:center;color:var(--text3);">Carregando...</div>';
+  try { if (!_prevServicos) await carregarQuadroPreventivas(); } catch(e) {}
+  _calRender();
+}
+function fecharCalendarioPrev() { document.getElementById('cal-prev-ov').style.display = 'none'; }
+function _calNav(d) { var x = new Date(_cal.ano, _cal.mes + d, 1); _cal.ano = x.getFullYear(); _cal.mes = x.getMonth(); _cal.dia = null; _calRender(); }
+function _calHoje() { var h = new Date(); _cal.ano = h.getFullYear(); _cal.mes = h.getMonth(); _cal.dia = _calIso(h); _calRender(); }
+function _calLetra(l) { _cal.letra = l; _calRender(); }
+function _calTog(t) { _cal.vis[t] = !_cal.vis[t]; _calRender(); }
+function _calDia(iso) { _cal.dia = (_cal.dia === iso) ? null : iso; _calRender(); }
+
+function _calRender() {
+  var r = _calEventos();
+  var pref = _cal.ano + '-' + String(_cal.mes+1).padStart(2,'0');
+  var primeiro = pref + '-01';
+  var todos = r.ev.filter(function(e){ return _cal.letra === 'T' || e.L === _cal.letra; });
+  var doMes = todos.filter(function(e){ return e.data.slice(0,7) === pref; });
+  var cont = { prog:0, vence:0, venc:0, exec:0 };
+  doMes.forEach(function(e){ cont[e.t]++; });
+  var antVenc = todos.filter(function(e){ return e.t === 'venc' && e.data < primeiro; }).length;
+  var progVenc = todos.filter(function(e){ return e.t === 'prog' && e.data < _calIso(new Date()); }).length;
+  var porDia = {};
+  doMes.filter(function(e){ return _cal.vis[e.t]; }).forEach(function(e){ (porDia[e.data] = porDia[e.data] || []).push(e); });
+  var ordT = { venc:0, prog:1, vence:2, exec:3 };
+  var meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  var hojeIso = _calIso(new Date());
+  var diasMes = new Date(_cal.ano, _cal.mes + 1, 0).getDate();
+  var inicio = new Date(_cal.ano, _cal.mes, 1).getDay();
+
+  var btn = function(txt, on, fn, cor) { return '<button onclick="' + fn + '" style="padding:6px 14px;border-radius:20px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid ' + (cor||'var(--border2)') + ';background:' + (on ? (cor||'var(--blue)') : 'transparent') + ';color:' + (on ? '#fff' : (cor||'var(--text2)')) + ';">' + txt + '</button>'; };
+  var h = '<div style="padding:14px 18px;background:var(--bg3);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-wrap:wrap;">'
+    + '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:19px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;">📅 Calendário de Preventivas</div>'
+    + '<div style="display:flex;gap:6px;align-items:center;margin-left:auto;">'
+    + '<button onclick="window._calNav(-1)" style="padding:6px 12px;border-radius:8px;border:1px solid var(--border2);background:var(--bg2);cursor:pointer;color:var(--text);font-size:14px;">‹</button>'
+    + '<div style="min-width:150px;text-align:center;font-weight:800;font-size:15px;">' + meses[_cal.mes] + ' ' + _cal.ano + '</div>'
+    + '<button onclick="window._calNav(1)" style="padding:6px 12px;border-radius:8px;border:1px solid var(--border2);background:var(--bg2);cursor:pointer;color:var(--text);font-size:14px;">›</button>'
+    + '<button onclick="window._calHoje()" style="padding:6px 12px;border-radius:8px;border:1px solid var(--border2);background:var(--bg2);cursor:pointer;color:var(--text2);font-size:12px;font-weight:700;">Hoje</button></div>'
+    + '<button onclick="window.fecharCalendarioPrev()" style="background:none;border:none;cursor:pointer;color:var(--text3);font-size:20px;line-height:1;">✕</button></div>';
+
+  h += '<div style="padding:12px 18px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--border);">'
+    + btn('Todas', _cal.letra==='T', "window._calLetra('T')") + btn('Preventiva A', _cal.letra==='A', "window._calLetra('A')") + btn('Preventiva C', _cal.letra==='C', "window._calLetra('C')")
+    + '<span style="width:1px;height:22px;background:var(--border);margin:0 6px;"></span>'
+    + ['prog','vence','venc','exec'].map(function(t){
+        var on = _cal.vis[t];
+        return '<button onclick="window._calTog(\'' + t + '\')" title="Mostrar/ocultar" style="display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:20px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid ' + _CAL_COR[t] + ';background:' + (on ? _CAL_COR[t] : 'transparent') + ';color:' + (on ? '#fff' : _CAL_COR[t]) + ';">' + _CAL_NOME[t] + ' · ' + cont[t] + '</button>';
+      }).join('')
+    + '</div>';
+
+  if (antVenc || progVenc) {
+    h += '<div style="padding:8px 18px;font-size:12px;color:var(--text2);background:rgba(239,68,68,.06);border-bottom:1px solid var(--border);">'
+      + (antVenc ? '⚠ <b>' + antVenc + '</b> vencida(s) de meses anteriores ainda sem execução. ' : '')
+      + (progVenc ? '⚠ <b>' + progVenc + '</b> programação(ões) com data já passada e não executada. ' : '') + '</div>';
+  }
+
+  var dow = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+  h += '<div style="padding:14px 18px;overflow:auto;"><div style="min-width:760px;display:grid;grid-template-columns:repeat(7,1fr);gap:4px;">'
+    + dow.map(function(d){ return '<div style="text-align:center;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--text3);padding:4px;">' + d + '</div>'; }).join('');
+  for (var i = 0; i < inicio; i++) h += '<div></div>';
+  for (var d = 1; d <= diasMes; d++) {
+    var iso = pref + '-' + String(d).padStart(2,'0');
+    var lst = (porDia[iso] || []).slice().sort(function(a, b){ return ordT[a.t] - ordT[b.t]; });
+    var sel = _cal.dia === iso, hoje = iso === hojeIso;
+    h += '<div onclick="window._calDia(\'' + iso + '\')" style="min-height:96px;padding:5px;border-radius:8px;cursor:pointer;background:var(--bg2);border:' + (sel ? '2px solid var(--blue)' : hoje ? '2px solid #f59e0b' : '1px solid var(--border)') + ';">'
+      + '<div style="font-size:12px;font-weight:' + (hoje ? 800 : 600) + ';color:' + (hoje ? '#f59e0b' : 'var(--text2)') + ';margin-bottom:3px;">' + d + '</div>'
+      + lst.slice(0, 3).map(function(e){
+          var atras = e.t === 'prog' && e.data < hojeIso;
+          return '<div style="background:' + _CAL_COR[e.t] + ';color:#fff;border-radius:4px;padding:1px 5px;font-size:10px;font-weight:700;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (atras ? 'outline:2px solid #ef4444;' : '') + '">' + e.L + ' · ' + e.placa + '</div>';
+        }).join('')
+      + (lst.length > 3 ? '<div style="font-size:10px;font-weight:700;color:var(--text3);">+' + (lst.length - 3) + ' mais</div>' : '')
+      + '</div>';
+  }
+  h += '</div></div>';
+
+  if (_cal.dia) {
+    var itens = (porDia[_cal.dia] || []).slice().sort(function(a, b){ return (ordT[a.t] - ordT[b.t]) || (a.placa < b.placa ? -1 : 1); });
+    h += '<div style="padding:12px 18px 18px;border-top:1px solid var(--border);"><div style="font-weight:800;font-size:13px;margin-bottom:8px;">' + _prevBR(_cal.dia) + ' — ' + itens.length + ' item(ns)</div>'
+      + (itens.length ? itens.map(function(e){
+          var pl = String(e.placa).replace(/'/g,"&#39;"), sid = String(e.srvId).replace(/'/g,"&#39;"), sn = String(e.srvNome||'').replace(/'/g,"&#39;");
+          var det = e.t === 'prog' ? ((e.os ? 'OS NHL ' + e.os : '') + (e.os && e.osAlcoa ? ' · ' : '') + (e.osAlcoa ? 'OS ALCOA ' + e.osAlcoa : '') + (e.data < hojeIso ? ' · ⚠ data passada' : ''))
+                  : e.t === 'exec' ? 'executada' + (e.os ? ' · OS ' + e.os : '')
+                  : e.t === 'venc' ? 'venceu há ' + Math.abs(e.faltam) + ' dia(s)' : (e.faltam === 0 ? 'vence hoje' : 'vence em ' + e.faltam + ' dia(s)');
+          return '<div onclick="window.abrirDetalhePrev(\'' + pl + '\',\'' + sid + '\',\'' + sn + '\')" style="display:flex;gap:10px;align-items:center;padding:7px 10px;border-radius:8px;border:1px solid var(--border);margin-bottom:5px;cursor:pointer;background:var(--bg2);">'
+            + '<span style="background:' + _CAL_COR[e.t] + ';color:#fff;border-radius:4px;padding:2px 8px;font-size:11px;font-weight:700;min-width:78px;text-align:center;">' + _CAL_NOME[e.t] + '</span>'
+            + '<b>' + e.placa + '</b><span style="color:var(--text2);">Preventiva ' + e.L + '</span><span style="color:var(--text3);font-size:12px;">' + det + '</span></div>';
+        }).join('') : '<div style="color:var(--text3);font-size:12px;">Nada neste dia (com os filtros atuais).</div>')
+      + '</div>';
+  }
+  document.getElementById('cal-prev-box').innerHTML = h;
+}
+
+window.abrirCalendarioPrev  = abrirCalendarioPrev;
+window.fecharCalendarioPrev = fecharCalendarioPrev;
+window._calNav = _calNav; window._calHoje = _calHoje; window._calLetra = _calLetra; window._calTog = _calTog; window._calDia = _calDia;
+
 window.carregarQuadroPreventivas = carregarQuadroPreventivas;
 window.toggleFiltroPrev          = toggleFiltroPrev;
 window.limparFiltroStatusPrev    = limparFiltroStatusPrev;
@@ -11233,6 +11367,10 @@ window._higToggleFiltro      = _higToggleFiltro;
         <button id="prev-limpar-btn-del" disabled onclick="window._limparExecutar()" style="padding:10px 16px;border-radius:8px;border:none;background:#ef4444;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">🗑 Apagar tudo de A e C</button>
       </div>
     </div>
+  </div>
+
+  <div id="cal-prev-ov" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3300;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 16px;" onclick="if(event.target===this)window.fecharCalendarioPrev()">
+    <div id="cal-prev-box" style="background:var(--bg);border:1px solid var(--border);border-radius:14px;width:1100px;max-width:100%;box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden;"></div>
   </div>
 
   <!-- ══ IMPORTAR PROGRAMAÇÃO ALCOA ══ -->
