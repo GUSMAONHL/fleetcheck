@@ -10185,7 +10185,7 @@ window._impLerArquivo      = _impLerArquivo;
 window._impConfirmar       = _impConfirmar;
 
 // ══ CALENDÁRIO DE PREVENTIVAS (A/C) ══
-var _cal = { ano:0, mes:0, letra:'T', vis:{ prog:true, vence:true, venc:true, exec:true }, dia:null, ev:[], antVenc:0, semExec:0 };
+var _cal = { ano:0, mes:0, letra:'T', forca:'T', vis:{ prog:true, vence:true, venc:true, exec:true }, dia:null, ev:[], antVenc:0, semExec:0 };
 var _CAL_COR  = { prog:'#6366f1', vence:'#f59e0b', venc:'#ef4444', exec:'#16a34a' };
 var _CAL_NOME = { prog:'Programada', vence:'A vencer', venc:'Vencida', exec:'Executada' };
 function _calIso(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
@@ -10203,6 +10203,7 @@ function _calEventos() {
       var forcas = srv.forcaTrabalho || [], tipos = srv.tiposVeiculo || [];
       if (forcas.length > 0 && forcas.indexOf(forca) < 0) return;
       if (tipos.length > 0 && tipos.indexOf(categ) < 0) return;
+      if (_cal.forca !== 'T' && forca !== _cal.forca) return;
       var key = v.placa + '::' + srv.id;
       var base = {  placa:v.placa, srvId:srv.id, srvNome:srv.nome, L:L };
       var lista = _prevProgList[key] || [];
@@ -10230,6 +10231,7 @@ async function abrirCalendarioPrev() {
 function fecharCalendarioPrev() { document.getElementById('cal-prev-ov').style.display = 'none'; }
 function _calNav(d) { var x = new Date(_cal.ano, _cal.mes + d, 1); _cal.ano = x.getFullYear(); _cal.mes = x.getMonth(); _cal.dia = null; _calRender(); }
 function _calHoje() { var h = new Date(); _cal.ano = h.getFullYear(); _cal.mes = h.getMonth(); _cal.dia = _calIso(h); _calRender(); }
+function _calForca(f) { _cal.forca = f; _calRender(); }
 function _calLetra(l) { _cal.letra = l; _calRender(); }
 function _calTog(t) { _cal.vis[t] = !_cal.vis[t]; _calRender(); }
 function _calDia(iso) { _cal.dia = (_cal.dia === iso) ? null : iso; _calRender(); }
@@ -10264,6 +10266,8 @@ function _calRender() {
 
   h += '<div style="padding:12px 18px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--border);">'
     + btn('Todas', _cal.letra==='T', "window._calLetra('T')") + btn('Preventiva A', _cal.letra==='A', "window._calLetra('A')") + btn('Preventiva C', _cal.letra==='C', "window._calLetra('C')")
+    + '<span style="width:1px;height:22px;background:var(--border);margin:0 6px;"></span>'
+    + btn('Frota + Terceiro', _cal.forca==='T', "window._calForca('T')") + btn('Frota', _cal.forca==='FROTA', "window._calForca('FROTA')") + btn('Terceiro', _cal.forca==='TERCEIRO', "window._calForca('TERCEIRO')")
     + '<span style="width:1px;height:22px;background:var(--border);margin:0 6px;"></span>'
     + ['prog','vence','venc','exec'].map(function(t){
         var on = _cal.vis[t];
@@ -10315,7 +10319,7 @@ function _calRender() {
 
 window.abrirCalendarioPrev  = abrirCalendarioPrev;
 window.fecharCalendarioPrev = fecharCalendarioPrev;
-window._calNav = _calNav; window._calHoje = _calHoje; window._calLetra = _calLetra; window._calTog = _calTog; window._calDia = _calDia;
+window._calNav = _calNav; window._calHoje = _calHoje; window._calLetra = _calLetra; window._calForca = _calForca; window._calTog = _calTog; window._calDia = _calDia;
 
 window.carregarQuadroPreventivas = carregarQuadroPreventivas;
 window.toggleFiltroPrev          = toggleFiltroPrev;
