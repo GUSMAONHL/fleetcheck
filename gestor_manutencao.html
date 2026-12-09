@@ -1494,6 +1494,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             <div style="font-size:12px;color:var(--text3);" id="prev-ultima-atualiz">--</div>
+            <button onclick="window.abrirDashPrev()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--blue);background:rgba(26,95,212,.08);font-size:12px;font-weight:700;color:var(--blue);cursor:pointer;" title="Dash de preventivas: realizado × pendente por mês">📊 Dash</button>
             <button onclick="window.carregarQuadroPreventivas()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);font-size:12px;font-weight:600;color:var(--text2);cursor:pointer;transition:all .15s;"
               onmouseover="this.style.background='var(--blue)';this.style.color='#fff';this.style.borderColor='var(--blue)'"
               onmouseout="this.style.background='var(--bg2)';this.style.color='var(--text2)';this.style.borderColor='var(--border)'">
@@ -9104,6 +9105,7 @@ async function confirmarExecPrev() {
 
     fecharModalPrev();
     _prevRenderCorpo(); // KPIs recalculados dentro do render
+    if (window._dashAberto && window._dashAberto()) window._dashRecarregar();
     showToast(osNum ? 'Preventiva registrada! OS: ' + osNum : 'Preventiva registrada com sucesso!');
   } catch(e) {
     showToast('Erro ao registrar: ' + (e && e.message ? e.message : String(e)));
@@ -9340,6 +9342,267 @@ async function excluirRegistroPrev(docId) {
     showToast('Erro ao excluir: ' + e.message);
   }
 }
+
+// ══ DASH PREVENTIVAS (pop-up) — realizado × pendente por mês, A e C, só Poços ══
+var _dash = { ano:0, mes:0, modo:'mes', forca:'todos', hist:null, aberto:false };
+var _DASH_MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+var _DASH_MES_AB = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+var _DASH_CATEG = { BITRUCK:'Caminhão', CAVALO:'Cavalo', CARRETA:'Carreta' };
+
+function _dashIso(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function _dashParse(s) { var p = s.split('-'); return new Date(Number(p[0]), Number(p[1])-1, Number(p[2])); }
+function _dashZero() { return { prog:0, real:0, prazo:0, atras:0, sem:0 }; }
+
+async function _dashCarregarHist() {
+  var snap = await getDocs(collection(db, 'servicos_historico'));
+  var idx = {};
+  snap.forEach(function(d) {
+    var x = d.data();
+    if (!x.placa || !x.servicoId || !x.dataExecucao) return;
+    var k = x.placa + '::' + x.servicoId;
+    (idx[k] = idx[k] || []).push(String(x.dataExecucao).slice(0,10));
+  });
+  Object.keys(idx).forEach(function(k) { idx[k].sort(); });
+  _dash.hist = idx;
+}
+
+// Calcula programadas / realizadas / pendentes de um mês (Preventiva A e C, veículos de Poços)
+//  programada = executada no mês OU vencimento (última execução anterior ao mês + ciclo) até o fim do mês
+//  realizada  = programada com execução registrada dentro do mês
+//  pendente   = programada sem execução no mês (atrasada se venceu antes da data de referência)
+function _dashCalcMes(ano, mes) {
+  var r = { A:_dashZero(), C:_dashZero(), cat:{}, pend:[] };
+  var hoje = new Date(); hoje.setHours(0,0,0,0);
+  var ini = _dashIso(new Date(ano, mes, 1));
+  var fimD = new Date(ano, mes+1, 0);
+  var fim = _dashIso(fimD);
+  var ref = fimD < hoje ? fimD : hoje;
+  (typeof TODOS !== 'undefined' ? TODOS : []).forEach(function(v) {
+    if (v.ativo === false || !_prevEhPocos(v)) return;
+    var isFrota = (typeof FROTA !== 'undefined') && FROTA.some(function(f){ return f.placa === v.placa; });
+    var forca = isFrota ? 'FROTA' : 'TERCEIRO';
+    if (_dash.forca !== 'todos' && _dash.forca !== forca) return;
+    var categ = _prevTipoToCateg(v.tipo);
+    _prevSrvsParaTipo(categ, forca).forEach(function(srv) {
+      var L = _prevLetraSrv(srv);
+      if (!L) return;
+      var ex = _dash.hist[v.placa + '::' + srv.id] || [];
+      if (!ex.length) { r[L].sem++; return; }
+      var prior = null, noMes = false;
+      ex.forEach(function(e) { if (e < ini) prior = e; else if (e <= fim) noMes = true; });
+      var ciclo = parseInt(srv.ciclo) || 0;
+      var due = null;
+      if (prior && ciclo) { due = _dashParse(prior); due.setDate(due.getDate() + ciclo); }
+      var programada = noMes || (due && _dashIso(due) <= fim);
+      if (!programada) return;
+      r[L].prog++;
+      if (noMes) { r[L].real++; return; }
+      var dias = Math.round((ref - due) / 86400000); // >0 = dias de atraso
+      if (due < ref) r[L].atras++; else r[L].prazo++;
+      if (!r.cat[categ]) r.cat[categ] = { A:0, C:0 };
+      r.cat[categ][L]++;
+      r.pend.push({ placa:v.placa, nfr:v.nfr, categ:categ, L:L, srv:srv, due:due, dias:dias });
+    });
+  });
+  return r;
+}
+
+function _dashPeriodoMeses() {
+  var h = new Date();
+  var lista = [];
+  if (_dash.modo === 'ano') {
+    var ultimo = (_dash.ano === h.getFullYear()) ? h.getMonth() : 11;
+    for (var m = 0; m <= ultimo; m++) lista.push([_dash.ano, m]);
+  } else {
+    for (var i = 5; i >= 0; i--) {
+      var d = new Date(_dash.ano, _dash.mes - i, 1);
+      lista.push([d.getFullYear(), d.getMonth()]);
+    }
+  }
+  return lista;
+}
+
+function _dashPct(a, b) { return b ? Math.round(a / b * 100) : null; }
+
+function _dashCardLetra(L, d) {
+  var srv = (_prevServicos || []).find(function(s){ return _prevLetraSrv(s) === L; });
+  var ciclo = srv ? srv.ciclo : '';
+  var pct = _dashPct(d.real, d.prog);
+  var p = d.prog || 1;
+  return '<div class="dsh-card">'
+    + '<h3>Preventiva ' + L + (ciclo ? ' <span class="dsh-tag">ciclo ' + ciclo + ' dias</span>' : '') + '</h3>'
+    + '<div class="dsh-prev">'
+    +   '<div class="dsh-donut" style="--p:' + (pct || 0) + '"><div><span><b>' + (pct === null ? '—' : pct + '%') + '</b><i>cumprido</i></span></div></div>'
+    +   '<div class="dsh-kp">'
+    +     '<div class="dsh-k b"><b>' + d.prog + '</b><span>Programadas</span></div>'
+    +     '<div class="dsh-k g"><b>' + d.real + '</b><span>Realizadas</span></div>'
+    +     '<div class="dsh-k w"><b>' + d.prazo + '</b><span>Pendentes no prazo</span></div>'
+    +     '<div class="dsh-k r"><b>' + d.atras + '</b><span>Atrasadas</span></div>'
+    +   '</div>'
+    + '</div>'
+    + '<div class="dsh-bar"><i style="width:' + (d.real/p*100) + '%;background:var(--ok,#22c55e)"></i><i style="width:' + (d.prazo/p*100) + '%;background:var(--warn,#f59e0b)"></i><i style="width:' + (d.atras/p*100) + '%;background:#ef4444"></i></div>'
+    + '<div class="dsh-lg"><span><u style="background:var(--ok,#22c55e)"></u>Realizadas ' + d.real + '</span><span><u style="background:var(--warn,#f59e0b)"></u>Pendentes ' + d.prazo + '</span><span><u style="background:#ef4444"></u>Atrasadas ' + d.atras + '</span></div>'
+    + (d.sem ? '<div class="dsh-lg" style="margin-top:4px;">' + d.sem + ' veículo(s) sem nenhum registro (não entram nas programadas)</div>' : '')
+    + '</div>';
+}
+
+function _dashRender() {
+  var h = new Date();
+  var meses = _dashPeriodoMeses();
+  var calc = meses.map(function(m){ return _dashCalcMes(m[0], m[1]); });
+  var cur = calc[calc.length-1];            // mês selecionado (ou último mês do ano)
+  var tot = { A:_dashZero(), C:_dashZero() };
+  if (_dash.modo === 'ano') {
+    calc.forEach(function(c) {
+      ['A','C'].forEach(function(L) {
+        ['prog','real','prazo','atras'].forEach(function(k){ tot[L][k] += c[L][k]; });
+      });
+    });
+    tot.A.sem = cur.A.sem; tot.C.sem = cur.C.sem;
+  } else { tot = { A:cur.A, C:cur.C }; }
+
+  // cabeçalho
+  var lbl = document.getElementById('dash-mes-label');
+  if (lbl) lbl.textContent = _dash.modo === 'ano' ? ('Ano ' + _dash.ano) : (_DASH_MESES[_dash.mes] + ' / ' + _dash.ano);
+  var ehAtual = _dash.ano === h.getFullYear() && _dash.mes === h.getMonth();
+  var ant = new Date(h.getFullYear(), h.getMonth()-1, 1);
+  var ehAnt = _dash.ano === ant.getFullYear() && _dash.mes === ant.getMonth();
+  function pill(txt, on, fn) { return '<span class="dsh-pill' + (on ? ' on' : '') + '" onclick="' + fn + '">' + txt + '</span>'; }
+  var pp = document.getElementById('dash-pills-per');
+  if (pp) pp.innerHTML = pill('Mês anterior', _dash.modo==='mes' && ehAnt, "window._dashPeriodo('anterior')")
+    + pill('Mês atual', _dash.modo==='mes' && ehAtual, "window._dashPeriodo('atual')")
+    + pill('Ano', _dash.modo==='ano', "window._dashPeriodo('ano')");
+  var pf = document.getElementById('dash-pills-forca');
+  if (pf) pf.innerHTML = [['Todos','todos'],['Frota','FROTA'],['Terceiro','TERCEIRO']].map(function(p){
+    return pill(p[0], _dash.forca === p[1], "window._dashForca('" + p[1] + "')");
+  }).join('');
+
+  // comparativo
+  var pA = _dashPct(tot.A.real, tot.A.prog), pC = _dashPct(tot.C.real, tot.C.prog);
+  var pT = _dashPct(tot.A.real + tot.C.real, tot.A.prog + tot.C.prog);
+  function cr(nome, p, cor) {
+    return '<div class="dsh-cr"><span>' + nome + '</span><div class="t"><i style="width:' + (p||0) + '%;background:' + cor + '"></i></div><b>' + (p === null ? '—' : p + '%') + '</b></div>';
+  }
+  var cmp = '<div class="dsh-cmp">' + cr('Preventiva A', pA, 'var(--blue,#1a5fd4)') + cr('Preventiva C', pC, '#7c5cff') + cr('Total', pT, 'var(--ok,#22c55e)') + '</div>'
+    + '<div class="dsh-lg" style="margin-top:12px;">Cumprimento = realizadas ÷ programadas no período.</div>';
+
+  // pendências por categoria
+  var cats = ['BITRUCK','CAVALO','CARRETA'];
+  var catRows = cats.map(function(c) {
+    var x = cur.cat[c] || { A:0, C:0 };
+    return '<tr><td>' + _DASH_CATEG[c] + '</td><td>' + x.A + '</td><td>' + x.C + '</td><td><b>' + (x.A + x.C) + '</b></td></tr>';
+  }).join('');
+
+  // evolução
+  var maxV = 1;
+  calc.forEach(function(c){ maxV = Math.max(maxV, c.A.prog, c.C.prog, c.A.real, c.C.real); });
+  function col(v, cor) { return '<div class="dsh-col" style="height:' + Math.max(2, Math.round(v/maxV*100)) + 'px;background:' + cor + '"><em>' + v + '</em></div>'; }
+  var evHtml = calc.map(function(c, i) {
+    var m = meses[i];
+    var atual = (m[0] === h.getFullYear() && m[1] === h.getMonth());
+    var sel = _dash.modo === 'mes' && i === calc.length - 1;
+    return '<div class="dsh-mo' + (sel ? ' cur' : '') + '"><div class="dsh-cols">'
+      + col(c.A.real, 'var(--blue,#1a5fd4)') + col(c.A.prog, 'rgba(26,95,212,.28)')
+      + col(c.C.real, '#7c5cff') + col(c.C.prog, 'rgba(124,92,255,.28)')
+      + '</div><span>' + _DASH_MES_AB[m[1]] + (sel || (atual && _dash.modo === 'ano') ? ' ●' : '') + '</span></div>';
+  }).join('');
+
+  // pendências (ordenadas por atraso)
+  var pend = cur.pend.slice().sort(function(a, b){ return b.dias - a.dias; });
+  var LIM = 15;
+  var tb = pend.slice(0, LIM).map(function(p) {
+    var situ = p.dias > 0 ? '<span class="dsh-st r">' + p.dias + ' dia' + (p.dias!==1?'s':'') + ' atrasada</span>'
+      : p.dias === 0 ? '<span class="dsh-st w">vence hoje</span>'
+      : '<span class="dsh-st ' + (p.dias >= -10 ? 'w' : 'g') + '">em ' + Math.abs(p.dias) + ' dias</span>';
+    var pl = String(p.placa).replace(/'/g,"&#39;");
+    var sid = String(p.srv.id).replace(/'/g,"&#39;");
+    var snm = String(p.srv.nome||'').replace(/'/g,"&#39;");
+    var nfr = p.nfr ? String(p.nfr).padStart(2,'0') : '';
+    return '<tr class="dsh-lnk" onclick="window._dashAbrirReg(\'' + pl + '\',\'' + sid + '\',\'' + snm + '\')">'
+      + '<td>' + (nfr ? '<span class="dsh-pl">' + nfr + '</span> · ' : '') + p.placa + '</td>'
+      + '<td>' + (_DASH_CATEG[p.categ] || p.categ) + '</td>'
+      + '<td>Preventiva ' + p.L + '</td>'
+      + '<td>' + p.due.toLocaleDateString('pt-BR') + '</td>'
+      + '<td>' + situ + '</td></tr>';
+  }).join('');
+  var tabPend = pend.length
+    ? '<div class="dsh-tw"><table><tr><th>Veículo</th><th>Categoria</th><th>Serviço</th><th>Vencimento</th><th>Situação</th></tr>' + tb + '</table></div>'
+      + (pend.length > LIM ? '<div class="dsh-lg" style="margin-top:8px;">+ ' + (pend.length - LIM) + ' pendência(s) não exibida(s)</div>' : '')
+    : '<div style="padding:14px;text-align:center;color:var(--text3);">Nenhuma pendência no período.</div>';
+  var pendRef = _dash.modo === 'ano' ? (_DASH_MES_AB[meses[meses.length-1][1]] + '/' + meses[meses.length-1][0]) : (_DASH_MES_AB[_dash.mes] + '/' + _dash.ano);
+
+  var body = document.getElementById('dash-body');
+  if (!body) return;
+  body.innerHTML =
+      '<div class="dsh-two">' + _dashCardLetra('A', tot.A) + _dashCardLetra('C', tot.C) + '</div>'
+    + '<div class="dsh-two">'
+    +   '<div class="dsh-card"><h3>Comparativo A × C — % cumprimento</h3>' + cmp + '</div>'
+    +   '<div class="dsh-card"><h3>Pendências por categoria <span class="dsh-tag">' + pendRef + '</span></h3>'
+    +     '<div class="dsh-tw"><table><tr><th>Categoria</th><th>Prev. A</th><th>Prev. C</th><th>Total</th></tr>' + catRows + '</table></div></div>'
+    + '</div>'
+    + '<div class="dsh-card"><h3>Evolução <span class="dsh-tag">' + (_dash.modo === 'ano' ? 'mês a mês no ano' : 'últimos 6 meses') + ' · realizadas × programadas</span></h3>'
+    +   '<div class="dsh-ev">' + evHtml + '</div>'
+    +   '<div class="dsh-lg" style="margin-top:10px;"><span><u style="background:var(--blue,#1a5fd4)"></u>A realizadas</span><span><u style="background:rgba(26,95,212,.28)"></u>A programadas</span><span><u style="background:#7c5cff"></u>C realizadas</span><span><u style="background:rgba(124,92,255,.28)"></u>C programadas</span></div></div>'
+    + '<div class="dsh-card"><h3>Pendências ' + (_dash.modo === 'ano' ? 'até ' : 'de ') + pendRef + ' <span class="dsh-tag">clique para registrar a execução</span></h3>' + tabPend + '</div>';
+}
+
+async function _dashRecarregar() {
+  var body = document.getElementById('dash-body');
+  if (body) body.innerHTML = '<div style="padding:40px;text-align:center;color:var(--text3);">Carregando...</div>';
+  try {
+    if (!_prevServicos) await carregarQuadroPreventivas();
+    await _dashCarregarHist();
+    _dashRender();
+  } catch(e) {
+    console.error('[Dash Preventivas]', e);
+    if (body) body.innerHTML = '<div style="padding:40px;text-align:center;color:#ef4444;">Erro ao carregar: ' + e.message + '</div>';
+  }
+}
+
+async function abrirDashPrev() {
+  var h = new Date();
+  _dash.ano = h.getFullYear(); _dash.mes = h.getMonth(); _dash.modo = 'mes';
+  _dash.aberto = true;
+  document.getElementById('dash-prev-ov').style.display = 'flex';
+  await _dashRecarregar();
+}
+function fecharDashPrev() {
+  _dash.aberto = false;
+  document.getElementById('dash-prev-ov').style.display = 'none';
+}
+function _dashNav(delta) {
+  var h = new Date();
+  if (_dash.modo === 'ano') {
+    var a = _dash.ano + delta;
+    if (a > h.getFullYear()) return;
+    _dash.ano = a;
+  } else {
+    var d = new Date(_dash.ano, _dash.mes + delta, 1);
+    if (d > new Date(h.getFullYear(), h.getMonth(), 1)) return; // não avança além do mês atual
+    _dash.ano = d.getFullYear(); _dash.mes = d.getMonth();
+  }
+  _dashRender();
+}
+function _dashPeriodo(p) {
+  var h = new Date();
+  if (p === 'ano') { _dash.modo = 'ano'; _dash.ano = h.getFullYear(); }
+  else {
+    var d = (p === 'anterior') ? new Date(h.getFullYear(), h.getMonth()-1, 1) : new Date(h.getFullYear(), h.getMonth(), 1);
+    _dash.modo = 'mes'; _dash.ano = d.getFullYear(); _dash.mes = d.getMonth();
+  }
+  _dashRender();
+}
+function _dashForca(f) { _dash.forca = f; _dashRender(); }
+function _dashAbrirReg(placa, servicoId, servicoNome) { window.abrirModalPrev(placa, servicoId, servicoNome); }
+
+window.abrirDashPrev   = abrirDashPrev;
+window.fecharDashPrev  = fecharDashPrev;
+window._dashRecarregar = _dashRecarregar;
+window._dashNav        = _dashNav;
+window._dashPeriodo    = _dashPeriodo;
+window._dashForca      = _dashForca;
+window._dashAbrirReg   = _dashAbrirReg;
+window._dashAberto     = function(){ return _dash.aberto; };
 
 window.carregarQuadroPreventivas = carregarQuadroPreventivas;
 window.toggleFiltroPrev          = toggleFiltroPrev;
@@ -10270,6 +10533,86 @@ window._higToggleFiltro      = _higToggleFiltro;
   </div>
 
   <!-- ══ Modal: Registrar execução de preventiva ══ -->
+  <!-- ══ DASH PREVENTIVAS (pop-up) ══ -->
+  <style>
+    #dash-prev-ov .dsh-modal{background:var(--bg2);border:1px solid var(--border);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.35);width:min(1100px,100%);overflow:hidden;margin:auto 0;}
+    #dash-prev-ov .dsh-mh{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--border);flex-wrap:wrap;}
+    #dash-prev-ov .dsh-mh h2{margin:0;font:800 20px 'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase;}
+    #dash-prev-ov .dsh-mh small{color:var(--text3);font-size:11px;}
+    #dash-prev-ov .dsh-sp{flex:1;}
+    #dash-prev-ov .dsh-mn{display:flex;align-items:center;gap:4px;background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:3px;}
+    #dash-prev-ov .dsh-mn button{border:0;background:transparent;color:var(--text2);width:28px;height:28px;border-radius:7px;font-size:16px;cursor:pointer;}
+    #dash-prev-ov .dsh-mn button:hover{background:var(--bg2);}
+    #dash-prev-ov .dsh-mn span{min-width:130px;text-align:center;font-weight:700;font-size:13px;}
+    #dash-prev-ov .dsh-seg{display:flex;gap:4px;flex-wrap:wrap;}
+    #dash-prev-ov .dsh-pill{padding:4px 11px;border-radius:20px;font-size:11px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);cursor:pointer;}
+    #dash-prev-ov .dsh-pill.on{border-color:var(--blue);background:rgba(26,95,212,.12);color:var(--blue);font-weight:700;}
+    #dash-prev-ov .dsh-x{border:0;background:var(--bg3);width:30px;height:30px;border-radius:8px;color:var(--text2);font-size:16px;cursor:pointer;}
+    #dash-prev-ov .dsh-mb{padding:16px 18px;display:flex;flex-direction:column;gap:14px;}
+    #dash-prev-ov .dsh-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;}
+    #dash-prev-ov .dsh-card{border:1px solid var(--border);border-radius:12px;padding:14px;background:var(--bg2);min-width:0;}
+    #dash-prev-ov .dsh-card h3{margin:0 0 10px;font:800 13px 'Barlow Condensed',sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--text2);display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+    #dash-prev-ov .dsh-tag{font:600 10px sans-serif;letter-spacing:0;text-transform:none;color:var(--text3);background:var(--bg3);border-radius:6px;padding:1px 7px;}
+    #dash-prev-ov .dsh-prev{display:flex;gap:16px;align-items:center;flex-wrap:wrap;}
+    #dash-prev-ov .dsh-donut{--p:0;width:112px;height:112px;border-radius:50%;background:conic-gradient(var(--ok,#22c55e) calc(var(--p)*1%),var(--bg3) 0);display:grid;place-items:center;flex:none;}
+    #dash-prev-ov .dsh-donut div{width:80px;height:80px;border-radius:50%;background:var(--bg2);display:grid;place-items:center;text-align:center;line-height:1;}
+    #dash-prev-ov .dsh-donut b{font:900 28px 'Barlow Condensed',sans-serif;}
+    #dash-prev-ov .dsh-donut i{font:600 9px sans-serif;font-style:normal;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;display:block;margin-top:2px;}
+    #dash-prev-ov .dsh-kp{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;flex:1;min-width:200px;}
+    #dash-prev-ov .dsh-k{border:1px solid var(--border);border-radius:10px;padding:7px 10px;background:var(--bg3);}
+    #dash-prev-ov .dsh-k b{font:900 26px/1 'Barlow Condensed',sans-serif;display:block;}
+    #dash-prev-ov .dsh-k span{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);font-weight:600;}
+    #dash-prev-ov .dsh-k.g b{color:var(--ok,#22c55e);} #dash-prev-ov .dsh-k.w b{color:var(--warn,#f59e0b);}
+    #dash-prev-ov .dsh-k.r b{color:#ef4444;} #dash-prev-ov .dsh-k.b b{color:var(--blue,#1a5fd4);}
+    #dash-prev-ov .dsh-bar{height:12px;border-radius:7px;background:var(--bg3);overflow:hidden;display:flex;margin-top:12px;}
+    #dash-prev-ov .dsh-bar i{display:block;height:100%;}
+    #dash-prev-ov .dsh-lg{display:flex;gap:12px;margin-top:6px;font-size:10px;color:var(--text3);flex-wrap:wrap;}
+    #dash-prev-ov .dsh-lg u{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;text-decoration:none;}
+    #dash-prev-ov .dsh-cmp{display:flex;flex-direction:column;gap:10px;}
+    #dash-prev-ov .dsh-cr{display:grid;grid-template-columns:90px 1fr 44px;align-items:center;gap:10px;font-size:12px;}
+    #dash-prev-ov .dsh-cr .t{height:16px;background:var(--bg3);border-radius:8px;overflow:hidden;position:relative;}
+    #dash-prev-ov .dsh-cr .t i{position:absolute;inset:0 auto 0 0;border-radius:8px;}
+    #dash-prev-ov .dsh-cr b{font:800 15px 'Barlow Condensed',sans-serif;text-align:right;}
+    #dash-prev-ov .dsh-ev{display:flex;align-items:flex-end;gap:10px;height:150px;padding-top:6px;overflow-x:auto;}
+    #dash-prev-ov .dsh-mo{flex:1;min-width:64px;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end;}
+    #dash-prev-ov .dsh-cols{display:flex;gap:3px;align-items:flex-end;height:112px;}
+    #dash-prev-ov .dsh-col{width:14px;border-radius:4px 4px 0 0;position:relative;}
+    #dash-prev-ov .dsh-col em{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font:700 9px sans-serif;font-style:normal;color:var(--text3);}
+    #dash-prev-ov .dsh-mo span{font-size:10px;color:var(--text3);font-weight:600;}
+    #dash-prev-ov .dsh-mo.cur span{color:var(--blue);font-weight:800;}
+    #dash-prev-ov table{width:100%;border-collapse:collapse;font-size:12px;}
+    #dash-prev-ov th{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);}
+    #dash-prev-ov td{padding:7px 8px;border-bottom:1px solid var(--border);}
+    #dash-prev-ov tr:last-child td{border-bottom:0;}
+    #dash-prev-ov .dsh-lnk{cursor:pointer;} #dash-prev-ov .dsh-lnk:hover td{background:var(--bg3);}
+    #dash-prev-ov .dsh-pl{font:800 15px 'Barlow Condensed',sans-serif;letter-spacing:1px;}
+    #dash-prev-ov .dsh-st{font-size:10px;font-weight:700;border-radius:6px;padding:2px 8px;color:#fff;white-space:nowrap;}
+    #dash-prev-ov .dsh-st.r{background:#ef4444;} #dash-prev-ov .dsh-st.w{background:var(--warn,#f59e0b);color:#000;} #dash-prev-ov .dsh-st.g{background:#94a3b8;}
+    #dash-prev-ov .dsh-tw{overflow-x:auto;}
+    #dash-prev-ov .dsh-foot{padding:10px 18px;border-top:1px solid var(--border);font-size:11px;color:var(--text3);display:flex;gap:16px;flex-wrap:wrap;background:var(--bg3);}
+  </style>
+  <div id="dash-prev-ov" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3500;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 16px;" onclick="if(event.target===this)window.fecharDashPrev()">
+    <div class="dsh-modal">
+      <div class="dsh-mh">
+        <div>
+          <h2>Dash Preventivas</h2>
+          <small>Operação Poços de Caldas · realizado × pendente</small>
+        </div>
+        <div class="dsh-sp"></div>
+        <div class="dsh-mn"><button onclick="window._dashNav(-1)" title="Anterior">‹</button><span id="dash-mes-label">—</span><button onclick="window._dashNav(1)" title="Próximo">›</button></div>
+        <div class="dsh-seg" id="dash-pills-per"></div>
+        <div class="dsh-seg" id="dash-pills-forca"></div>
+        <button class="dsh-x" onclick="window._dashRecarregar()" title="Atualizar dados">↻</button>
+        <button class="dsh-x" onclick="window.fecharDashPrev()" title="Fechar">✕</button>
+      </div>
+      <div class="dsh-mb" id="dash-body"></div>
+      <div class="dsh-foot">
+        <span><b>Programadas</b> = executadas no mês + vencimento (última execução + ciclo) até o fim do mês.</span>
+        <span><b>Realizadas</b> = programadas com execução registrada no mês.</span>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-reg-prev" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3600;align-items:center;justify-content:center;" onclick="if(event.target===this)window.fecharModalPrev()">
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;width:480px;max-width:95vw;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden;">
       <div style="padding:16px 20px;background:var(--bg3);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
