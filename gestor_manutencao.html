@@ -1502,6 +1502,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             <div style="font-size:12px;color:var(--text3);" id="prev-ultima-atualiz">--</div>
+            <button onclick="window.abrirImportarAlcoa()" style="display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;border:1px solid #6366f1;background:rgba(99,102,241,.08);font-size:12px;font-weight:700;color:#6366f1;cursor:pointer;" title="Importar a programação da ALCOA (planilha Ordens PM)">📥 Importar ALCOA</button>
             <button onclick="window.abrirLimparPrev()" style="display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;border:1px solid rgba(239,68,68,.5);background:transparent;font-size:12px;font-weight:600;color:#ef4444;cursor:pointer;" title="Apagar o histórico de Preventiva A e C (com backup)">🧹 Limpar A/C</button>
             <button onclick="window.abrirDashPrev()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--blue);background:rgba(26,95,212,.08);font-size:12px;font-weight:700;color:var(--blue);cursor:pointer;" title="Dash de preventivas: realizado × pendente por mês">📊 Dash</button>
             <button onclick="window.carregarQuadroPreventivas()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);font-size:12px;font-weight:600;color:var(--text2);cursor:pointer;transition:all .15s;"
@@ -8524,7 +8525,10 @@ window.exportarRevisoesPDF     = exportarRevisoesPDF;
 
 let _prevServicos        = null;
 let _prevHistorico       = null;
-let _prevProg            = {};     // PROGRAMADO: OS lançada, ainda sem data de execução (key placa::servicoId)
+let _prevProg            = {};     // key placa::servicoId → programação em aberto mais próxima (a que aparece no card)
+let _prevProgList        = {};     // key → todas as programações em aberto, por data (um veículo pode ter mais de uma)
+let _prevProgAll         = {};     // docId → programação (registro sem data de execução)
+let _prevExecMax         = {};     // key → data da execução mais recente registrada
 let _prevCarregado       = false;
 let _prevFiltroAtivo     = null;   // status: venc|warn|ok|pend
 let _prevFiltroForca     = 'todos'; // nível 1: todos|FROTA|TERCEIRO
@@ -8584,6 +8588,26 @@ function _prevTipoToCateg(tipo) {
   return 'BITRUCK';
 }
 
+// Recalcula quais programações continuam em aberto.
+// Cumprida = há execução registrada em data >= à data da programação; ou (programação manual) execução lançada depois dela.
+function _prevProgRebuild() {
+  _prevProg = {}; _prevProgList = {};
+  Object.keys(_prevProgAll).forEach(function(id) {
+    var r = _prevProgAll[id], k = r.key;
+    var e = _prevHistorico ? _prevHistorico[k] : null;
+    var emax = _prevExecMax[k] || '';
+    var ef = _prevDataProgEf(r);
+    var cumprida = (emax && ef && emax >= ef)
+      || (r.origem !== 'ALCOA_PLANILHA' && e && (e.dataRegistro || '') > (r.dataRegistro || ''));
+    if (cumprida) return;
+    (_prevProgList[k] = _prevProgList[k] || []).push(r);
+  });
+  Object.keys(_prevProgList).forEach(function(k) {
+    _prevProgList[k].sort(function(a, b){ var x = _prevDataProgEf(a), y = _prevDataProgEf(b); return x < y ? -1 : x > y ? 1 : 0; });
+    _prevProg[k] = _prevProgList[k][0];
+  });
+}
+
 async function carregarQuadroPreventivas(forcar) {
   if (_prevCarregado && !forcar) { _prevRenderCorpo(); return; }
 
@@ -8612,20 +8636,23 @@ async function carregarQuadroPreventivas(forcar) {
     });
 
     _prevHistorico = {};
-    _prevProg = {};
+    _prevProg = {}; _prevProgList = {}; _prevProgAll = {}; _prevExecMax = {};
     snapHist.forEach(function(d) {
       const dd = d.data();
       const key = dd.placa + '::' + dd.servicoId;
       if (!dd.dataExecucao) {
-        // Sem data de execução: só vale como PROGRAMADO se tiver OS (ou status gravado)
+        // Sem data de execução: só vale como PROGRAMADO se tiver OS (NHL/ALCOA) ou status gravado
         if (dd.os || dd.osAlcoa || dd.status === 'PROGRAMADO') {
-          if (!_prevProg[key] || (dd.dataRegistro||'') > (_prevProg[key].dataRegistro||'')) {
-            _prevProg[key] = { id:d.id, dataRegistro:dd.dataRegistro||'', dataProgramada:dd.dataProgramada||'', dataProgramadaAlcoa:dd.dataProgramadaAlcoa||'', os:dd.os||'', osAlcoa:dd.osAlcoa||'', tecnico:dd.tecnico||'', obs:dd.obs||'' };
-          }
+          _prevProgAll[d.id] = { id:d.id, key:key, placa:dd.placa, servicoId:dd.servicoId, servicoNome:dd.servicoNome||'', origem:dd.origem||'',
+            dataRegistro:dd.dataRegistro||'', dataProgramada:dd.dataProgramada||'', dataProgramadaAlcoa:dd.dataProgramadaAlcoa||'',
+            os:dd.os||'', osAlcoa:dd.osAlcoa||'', tecnico:dd.tecnico||'', obs:dd.obs||'' };
         }
         return;
       }
-      if (!_prevHistorico[key] || dd.dataRegistro > _prevHistorico[key].dataRegistro) {
+      if (dd.dataExecucao > (_prevExecMax[key] || '')) _prevExecMax[key] = dd.dataExecucao;
+      // última execução = a de data mais recente
+      var cur = _prevHistorico[key];
+      if (!cur || dd.dataExecucao > cur.dataExecucao || (dd.dataExecucao === cur.dataExecucao && (dd.dataRegistro||'') > (cur.dataRegistro||''))) {
         _prevHistorico[key] = {
           dataRegistro: dd.dataRegistro || '',
           dataExecucao: dd.dataExecucao || '',
@@ -8636,12 +8663,7 @@ async function carregarQuadroPreventivas(forcar) {
         };
       }
     });
-
-    // Programado só vale se não houver execução registrada depois dele
-    Object.keys(_prevProg).forEach(function(k) {
-      var e = _prevHistorico[k];
-      if (e && (e.dataRegistro||'') > (_prevProg[k].dataRegistro||'')) delete _prevProg[k];
-    });
+    _prevProgRebuild();
 
     _prevCarregado = true;
     const agora = new Date();
@@ -8997,6 +9019,10 @@ function _prevRenderCorpo() {
               var _hI = _hj.getFullYear() + '-' + String(_hj.getMonth()+1).padStart(2,'0') + '-' + String(_hj.getDate()).padStart(2,'0');
               var _dpEf   = _prevDataProgEf(c.prog);
               var _dpVenc = !!_dpEf && _dpEf < _hI;
+              var _lst = _prevProgList[placa + '::' + srv.id] || [];
+              var _maisProg = _lst.length > 1
+                ? '<div style="font-size:10px;font-weight:600;opacity:.9;margin-top:4px;">+' + (_lst.length - 1) + ' programada(s): ' + _lst.slice(1).map(function(r){ return _prevBR(_prevDataProgEf(r)).slice(0,5); }).join(', ') + '</div>'
+                : '';
               var _osHtml = '';
               var _bdg = 'background:rgba(255,255,255,.22);border-radius:4px;padding:2px 8px;font-size:10px;font-weight:700;';
               var _dtf = function(d){ return d ? '<span style="font-size:10px;opacity:.9;margin-left:5px;' + (d < _hI ? 'color:#fde047;font-weight:700;' : '') + '">p/ ' + _prevBR(d) + '</span>' : ''; };
@@ -9013,10 +9039,13 @@ function _prevRenderCorpo() {
                 + ' onmouseover="this.style.filter=\'brightness(.88)\'" onmouseout="this.style.filter=\'none\'">'
                 + '<div style="font-size:16px;font-weight:900;letter-spacing:.5px;line-height:1.1;">PROGRAMADO</div>'
                 + _osHtml
+                + _maisProg
                 + vencTxt
                 + (_dpVenc ? '<div style="font-size:11px;font-weight:700;margin-top:4px;color:#fde047;">⚠ programação vencida</div>' : '')
-                + '<div style="margin-top:6px;"><button onclick="event.stopPropagation();window._prevExecutarProg(\''+placaEsc+'\',\''+srvIdEsc+'\',\''+srvNomEsc+'\')" '
-                + 'style="font-size:10px;font-weight:700;background:#fff;border:none;color:#4338ca;border-radius:5px;padding:3px 10px;cursor:pointer;">✓ Executar</button></div>'
+                + '<div style="margin-top:6px;"><button onclick="event.stopPropagation();window._prevExecutarProg(\''+placaEsc+'\',\''+srvIdEsc+'\')" '
+                + 'style="font-size:10px;font-weight:700;background:#fff;border:none;color:#4338ca;border-radius:5px;padding:3px 10px;cursor:pointer;">✓ Executar</button> '
+                + '<button onclick="event.stopPropagation();window._prevEditarProg(\''+placaEsc+'\',\''+srvIdEsc+'\')" title="Incluir/editar OS NHL, OS ALCOA e datas" '
+                + 'style="font-size:10px;font-weight:700;background:rgba(255,255,255,.22);border:none;color:#fff;border-radius:5px;padding:3px 8px;cursor:pointer;">✏ OS</button></div>'
                 + '</div>';
             }
 
@@ -9181,7 +9210,7 @@ async function _prevConfirmarProgramar() {
     if (_prevProg[key]) {
       // já existe programação aberta: atualiza em vez de duplicar
       await updateDoc(doc(db, 'servicos_historico', _prevProg[key].id), { os:osNum, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs, dataProgramada:dataProg, dataProgramadaAlcoa:dataProgAlcoa });
-      Object.assign(_prevProg[key], { os:osNum, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs, dataProgramada:dataProg, dataProgramadaAlcoa:dataProgAlcoa });
+      Object.assign(_prevProgAll[_prevProg[key].id], { os:osNum, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs, dataProgramada:dataProg, dataProgramadaAlcoa:dataProgAlcoa });
     } else {
       var dataISO = new Date().toISOString();
       var id = ctx.placa + '_' + ctx.servicoId + '_' + Date.now();
@@ -9191,8 +9220,9 @@ async function _prevConfirmarProgramar() {
         dataProgramada:dataProg, dataProgramadaAlcoa:dataProgAlcoa,
         os:osNum, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs
       });
-      _prevProg[key] = { id:id, dataRegistro:dataISO, dataProgramada:dataProg, dataProgramadaAlcoa:dataProgAlcoa, os:osNum, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs };
+      _prevProgAll[id] = { id:id, key:key, placa:ctx.placa, servicoId:ctx.servicoId, servicoNome:ctx.servicoNome, origem:'', dataRegistro:dataISO, dataProgramada:dataProg, dataProgramadaAlcoa:dataProgAlcoa, os:osNum, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs };
     }
+    _prevProgRebuild();
     fecharModalPrev();
     _prevRenderCorpo();
     if (window._dashAberto && window._dashAberto()) window._dashRecarregar();
@@ -9202,14 +9232,17 @@ async function _prevConfirmarProgramar() {
   }
 }
 
-// EXECUTAR um programado: abre a edição já com a data de hoje; ao salvar vira EXECUTADA e o ciclo passa a contar
-function _prevExecutarProg(placa, servicoId, srvNome) {
-  var p = _prevProg[placa + '::' + servicoId];
-  if (!p) return;
+// Abre a edição de uma programação. executar=true já sugere a data de hoje (ao salvar vira EXECUTADA e o ciclo passa a contar)
+function _prevAbrirProg(docId, executar) {
+  var r = _prevProgAll[docId];
+  if (!r) return;
   var h = new Date();
   var hojeIso = h.getFullYear() + '-' + String(h.getMonth()+1).padStart(2,'0') + '-' + String(h.getDate()).padStart(2,'0');
-  abrirEditarPrev(p.id, hojeIso, p.os || '', p.tecnico || '', p.obs || '', srvNome + ' · ' + placa, true, p.dataProgramada || '', p.osAlcoa || '', p.dataProgramadaAlcoa || '');
+  abrirEditarPrev(r.id, executar ? hojeIso : '', r.os || '', r.tecnico || '', r.obs || '', (r.servicoNome || 'Preventiva') + ' · ' + r.placa, true,
+    r.dataProgramada || '', r.osAlcoa || '', r.dataProgramadaAlcoa || '');
 }
+function _prevExecutarProg(placa, servicoId) { var p = _prevProg[placa + '::' + servicoId]; if (p) _prevAbrirProg(p.id, true); }
+function _prevEditarProg(placa, servicoId)   { var p = _prevProg[placa + '::' + servicoId]; if (p) _prevAbrirProg(p.id, false); }
 
 async function confirmarExecPrev() {
   if (!_prevModalCtx) return;
@@ -9246,8 +9279,10 @@ async function confirmarExecPrev() {
 
     var key = _prevModalCtx.placa + '::' + _prevModalCtx.servicoId;
     if (!_prevHistorico) _prevHistorico = {};
-    _prevHistorico[key] = { dataRegistro:dataISO, dataExecucao:dataExec, os:osNum, tecnico:tecnico, obs:obs };
-    delete _prevProg[key]; // execução lançada: programação anterior fica cumprida
+    var _cur = _prevHistorico[key];
+    if (!_cur || dataExec >= (_cur.dataExecucao || '')) _prevHistorico[key] = { dataRegistro:dataISO, dataExecucao:dataExec, os:osNum, tecnico:tecnico, obs:obs };
+    if (dataExec > (_prevExecMax[key] || '')) _prevExecMax[key] = dataExec;
+    _prevProgRebuild(); // programações cumpridas saem do status Programado
 
     fecharModalPrev();
     _prevRenderCorpo(); // KPIs recalculados dentro do render
@@ -9371,7 +9406,7 @@ async function abrirDetalhePrev(placa, servicoId, srvNome) {
         + '</td>'
         + '<td style="padding:10px 12px;font-size:11px;color:var(--text2);">' + (tec||'—') + '</td>'
         + '<td style="padding:6px 8px;text-align:center;white-space:nowrap;">'
-        + (isProg ? '<button onclick="window.fecharDetalhePrev();window._prevExecutarProg(\''+placa.replace(/'/g,'&#39;')+'\',\''+servicoId.replace(/'/g,'&#39;')+'\',\''+srvNome.replace(/'/g,'&#39;')+'\')" title="Informar a data de execução" style="background:#6366f1;border:none;color:#fff;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:11px;font-weight:700;margin-right:4px;">✓ Executar</button>' : '')
+        + (isProg ? '<button onclick="window.fecharDetalhePrev();window._prevAbrirProg(\''+docIdEsc+'\',true)" title="Informar a data de execução" style="background:#6366f1;border:none;color:#fff;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:11px;font-weight:700;margin-right:4px;">✓ Executar</button>' : '')
         + '<button onclick="window.abrirEditarPrev(\''+docIdEsc+'\',\''+dataEsc+'\',\''+osEsc+'\',\''+tecEsc+'\',\''+obsEsc+'\',\''+subtEsc+'\','+(isProg?'true':'false')+',\''+dpEsc+'\',\''+osAEsc+'\',\''+dpaEsc+'\')" '
         + 'title="Editar este registro" '
         + 'style="background:none;border:1px solid rgba(59,130,246,.5);color:var(--blue);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:11px;font-weight:600;transition:all .15s;margin-right:4px;" '
@@ -9478,18 +9513,22 @@ async function salvarEdicaoPrev() {
       ...(ehProg ? { dataProgramada: os ? dprog : '', dataProgramadaAlcoa: osAlcoa ? dprogAlcoa : '' } : {}),
       os, osAlcoa, tecnico, obs
     });
-    // Programado → Executada: move do cache de programados para o histórico (ciclo passa a contar da data)
-    var kProg = Object.keys(_prevProg).find(function(k){ return _prevProg[k].id === docId; });
-    if (kProg) {
+    // Programado → Executada: sai dos programados e vira a última execução (ciclo passa a contar da data)
+    var rec = _prevProgAll[docId];
+    if (rec) {
       if (dataExec) {
+        var kk = rec.key;
         if (!_prevHistorico) _prevHistorico = {};
-        _prevHistorico[kProg] = { dataRegistro:_prevProg[kProg].dataRegistro, dataExecucao:dataExec, os:os, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs };
-        delete _prevProg[kProg];
+        var cur = _prevHistorico[kk];
+        if (!cur || dataExec >= (cur.dataExecucao || '')) _prevHistorico[kk] = { dataRegistro:rec.dataRegistro, dataExecucao:dataExec, os:os, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs };
+        if (dataExec > (_prevExecMax[kk] || '')) _prevExecMax[kk] = dataExec;
+        delete _prevProgAll[docId];
         showToast('Execução registrada! O ciclo passa a contar a partir de ' + dataExec.split('-').reverse().join('/'));
       } else {
-        Object.assign(_prevProg[kProg], { os:os, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs,
+        Object.assign(rec, { os:os, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs,
           dataProgramada: os ? dprog : '', dataProgramadaAlcoa: osAlcoa ? dprogAlcoa : '' });
       }
+      _prevProgRebuild();
     }
     if (window._dashAberto && window._dashAberto()) window._dashRecarregar();
     // Atualiza cache local
@@ -9521,7 +9560,7 @@ async function excluirRegistroPrev(docId) {
   try {
     await deleteDoc(doc(db, 'servicos_historico', docId));
     // Se era uma programação em aberto, remove do cache
-    Object.keys(_prevProg).forEach(function(k){ if (_prevProg[k].id === docId) delete _prevProg[k]; });
+    if (_prevProgAll[docId]) { delete _prevProgAll[docId]; _prevProgRebuild(); }
     // Limpa cache se for o registro mais recente
     if (_prevDetalheCtx) {
       const key = _prevDetalheCtx.placa + '::' + _prevDetalheCtx.servicoId;
@@ -9557,7 +9596,7 @@ async function _dashCarregarHist() {
     if (!x.placa || !x.servicoId) return;
     // programações: têm data programada (ou são programados antigos, usa a data do lançamento)
     var dp = [x.dataProgramada, x.dataProgramadaAlcoa].filter(Boolean).sort()[0] || ((!x.dataExecucao && (x.os || x.osAlcoa)) ? String(x.dataRegistro || '').slice(0,10) : '');
-    if (dp) progs.push({ placa:x.placa, servicoId:x.servicoId, dp:String(dp).slice(0,10), de:x.dataExecucao ? String(x.dataExecucao).slice(0,10) : '', os:x.os || '', osAlcoa:x.osAlcoa || '' });
+    if (dp) progs.push({ id:d.id, placa:x.placa, servicoId:x.servicoId, dp:String(dp).slice(0,10), de:x.dataExecucao ? String(x.dataExecucao).slice(0,10) : '', os:x.os || '', osAlcoa:x.osAlcoa || '' });
     if (!x.dataExecucao) return;
     var k = x.placa + '::' + x.servicoId;
     (idx[k] = idx[k] || []).push(String(x.dataExecucao).slice(0,10));
@@ -9676,7 +9715,7 @@ function _dashCardProg() {
     res[L].aberta++;
     var dias = Math.round((hojeD - _dashParse(g.dp)) / 86400000); // >0 = dias de atraso
     if (dias > 0) res[L].venc++;
-    res.lista.push({ placa:g.placa, nfr:v.nfr, L:L, srv:srv, os:g.os, osAlcoa:g.osAlcoa, dp:g.dp, dias:dias });
+    res.lista.push({ id:g.id, placa:g.placa, nfr:v.nfr, L:L, srv:srv, os:g.os, osAlcoa:g.osAlcoa, dp:g.dp, dias:dias });
   });
   function linha(nome, d) {
     var pc = _dashPct(d.exec, d.tot);
@@ -9691,11 +9730,10 @@ function _dashCardProg() {
     var situ = p.dias > 0 ? '<span class="dsh-st r">' + p.dias + ' dia' + (p.dias!==1?'s':'') + ' de atraso</span>'
       : p.dias === 0 ? '<span class="dsh-st w">é hoje</span>'
       : '<span class="dsh-st g">em ' + Math.abs(p.dias) + ' dias</span>';
-    var key = p.placa + '::' + p.srv.id;
-    var ativo = !!_prevProg[key];
+    var ativo = !!_prevProgAll[p.id];
     var pl = String(p.placa).replace(/'/g,"&#39;"), sid = String(p.srv.id).replace(/'/g,"&#39;"), snm = String(p.srv.nome||'').replace(/'/g,"&#39;");
     var nfr = p.nfr ? String(p.nfr).padStart(2,'0') : '';
-    return '<tr' + (ativo ? ' class="dsh-lnk" title="Clique para informar a execução" onclick="window._prevExecutarProg(\'' + pl + '\',\'' + sid + '\',\'' + snm + '\')"' : '') + '>'
+    return '<tr' + (ativo ? ' class="dsh-lnk" title="Clique para informar a execução" onclick="window._prevAbrirProg(\'' + String(p.id).replace(/'/g,"&#39;") + '\',true)"' : '') + '>'
       + '<td>' + (nfr ? '<span class="dsh-pl">' + nfr + '</span> · ' : '') + p.placa + '</td>'
       + '<td>Preventiva ' + p.L + '</td><td>' + ((p.os ? 'NHL ' + p.os : '') + (p.os && p.osAlcoa ? ' · ' : '') + (p.osAlcoa ? 'ALCOA ' + p.osAlcoa : '') || '—') + '</td>'
       + '<td>' + p.dp.split('-').reverse().join('/') + '</td><td>' + situ + '</td></tr>';
@@ -9977,6 +10015,174 @@ window._limparBackup    = _limparBackup;
 window._limparChecar    = _limparChecar;
 window._limparExecutar  = _limparExecutar;
 
+// ══ IMPORTAR PROGRAMAÇÃO ALCOA (planilha "Ordens PM") ══
+var _imp = { linhas:[] };
+function _impNorm(p) { return String(p == null ? '' : p).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function _impSerialIso(n) { return new Date(Math.round((Number(n) - 25569) * 86400000)).toISOString().slice(0, 10); }
+
+function abrirImportarAlcoa() {
+  _imp = { linhas:[] };
+  document.getElementById('prev-import-file').value = '';
+  document.getElementById('prev-import-resumo').innerHTML = '<span style="color:var(--text3);">Selecione a planilha. Colunas lidas: <b>Ordem de Serviço</b> (OS ALCOA), <b>Ativo</b> (placa), <b>Descrição</b> (Preventiva A/C) e a data marcada com ■ nas colunas de data.</span>';
+  document.getElementById('prev-import-tabela').innerHTML = '';
+  var b = document.getElementById('prev-import-btn');
+  b.disabled = true; b.textContent = 'Importar';
+  document.getElementById('prev-import-ov').style.display = 'flex';
+}
+function fecharImportarAlcoa() { document.getElementById('prev-import-ov').style.display = 'none'; }
+
+async function _impLerArquivo(inp) {
+  var f = inp.files && inp.files[0];
+  if (!f) return;
+  var resumo = document.getElementById('prev-import-resumo');
+  var btn = document.getElementById('prev-import-btn');
+  btn.disabled = true;
+  resumo.textContent = 'Lendo planilha...';
+  try {
+    if (!_prevServicos) await carregarQuadroPreventivas();
+    if (typeof XLSX === 'undefined') throw new Error('Biblioteca de planilhas (XLSX) não carregou.');
+    var wb = XLSX.read(await f.arrayBuffer(), { type:'array' });
+    var ws = wb.Sheets[wb.SheetNames[0]];
+    var rows = XLSX.utils.sheet_to_json(ws, { header:1, raw:true, defval:null });
+    if (!rows.length) throw new Error('Planilha vazia.');
+    var hdr = rows[0].map(function(h){ return typeof h === 'string' ? h.trim().toLowerCase() : h; });
+    var iOS = hdr.findIndex(function(h){ return typeof h === 'string' && /ordem de servi/.test(h); });
+    var iAt = hdr.findIndex(function(h){ return h === 'ativo'; });
+    var iDs = hdr.findIndex(function(h){ return typeof h === 'string' && /^descri/.test(h); });
+    var iOr = hdr.findIndex(function(h){ return typeof h === 'string' && /oracle start/.test(h); });
+    if (iOS < 0 || iAt < 0 || iDs < 0) throw new Error('Não encontrei as colunas "Ordem de Serviço", "Ativo" e "Descrição" na primeira linha.');
+    var dateCols = [];
+    rows[0].forEach(function(h, i){ if (typeof h === 'number' && h > 40000) dateCols.push(i); });
+    if (!dateCols.length && iOr < 0) throw new Error('Não encontrei as colunas de data (nem "Oracle Start Date").');
+
+    // OS já importadas (para não duplicar numa reimportação)
+    var existentes = {};
+    var snapEx = await getDocs(collection(db, 'servicos_historico'));
+    snapEx.forEach(function(d){ if (d.id.indexOf('alcoa_') === 0) existentes[d.id] = d.data(); });
+
+    var todos = (typeof TODOS !== 'undefined') ? TODOS : [];
+    var porPlaca = {};
+    todos.forEach(function(v){ porPlaca[_impNorm(v.placa)] = v; });
+    var vistas = {};
+    var linhas = [];
+    for (var i = 1; i < rows.length; i++) {
+      var row = rows[i];
+      if (!row || (row[iAt] == null && row[iOS] == null)) continue;
+      var os = row[iOS] == null ? '' : String(row[iOS]).trim();
+      var placaPl = _impNorm(row[iAt]);
+      var desc = row[iDs] == null ? '' : String(row[iDs]).trim();
+      var r = { linha:i + 1, os:os, placaPl:placaPl, placa:'', veic:null, desc:desc, srv:null, L:'', data:'', status:'', msg:'', corrigida:false };
+      linhas.push(r);
+
+      // data: coluna marcada com ■ (fallback: Oracle Start Date)
+      var j = dateCols.find(function(c){ return row[c] === '■'; });
+      if (j != null) r.data = _impSerialIso(rows[0][j]);
+      else if (iOr >= 0 && typeof row[iOr] === 'number') r.data = _impSerialIso(Math.floor(row[iOr]));
+
+      if (!os) { r.status = 'erro'; r.msg = 'sem número de OS'; continue; }
+      if (vistas[os]) { r.status = 'ignorada'; r.msg = 'OS repetida na planilha (linha ' + vistas[os] + ')'; continue; }
+      vistas[os] = r.linha;
+
+      var v = porPlaca[placaPl];
+      if (!v && placaPl.length === 6) {
+        // placa vinda sem a 1ª letra (ex.: FJ7H25 → RFJ7H25): só aceita se houver uma única correspondência
+        var cand = todos.filter(function(x){ var n = _impNorm(x.placa); return n.length === 7 && n.slice(1) === placaPl; });
+        if (cand.length === 1) { v = cand[0]; r.corrigida = true; }
+      }
+      if (!v) { r.status = 'erro'; r.msg = 'placa não cadastrada no portal'; continue; }
+      r.veic = v; r.placa = v.placa;
+      if (!_prevEhPocos(v)) { r.status = 'ignorada'; r.msg = 'veículo fora de Poços de Caldas'; continue; }
+
+      r.L = _prevLetraSrv({ nome:desc });
+      if (!r.L) { r.status = 'erro'; r.msg = 'serviço "' + desc + '" não é Preventiva A/C'; continue; }
+      var isFrota = (typeof FROTA !== 'undefined') && FROTA.some(function(f){ return f.placa === v.placa; });
+      r.srv = _prevSrvsParaTipo(_prevTipoToCateg(v.tipo), isFrota ? 'FROTA' : 'TERCEIRO').find(function(s){ return _prevLetraSrv(s) === r.L; }) || null;
+      if (!r.srv) { r.status = 'erro'; r.msg = 'Preventiva ' + r.L + ' não se aplica a este veículo'; continue; }
+      if (!r.data) { r.status = 'erro'; r.msg = 'sem data marcada'; continue; }
+
+      var ex = existentes['alcoa_' + os];
+      if (ex && ex.dataExecucao) { r.status = 'ignorada'; r.msg = 'já executada no portal'; continue; }
+      r.status = ex ? 'atualiza' : 'nova';
+      r.msg = (ex ? 'atualiza programação já importada' : 'nova programação') + (r.corrigida ? ' · placa corrigida para ' + v.placa : '');
+    }
+    _imp.linhas = linhas;
+    _impRenderPreview();
+  } catch(e) {
+    console.error('[Importar ALCOA]', e);
+    resumo.innerHTML = '<span style="color:#ef4444;">Erro: ' + e.message + '</span>';
+  }
+}
+
+function _impRenderPreview() {
+  var L = _imp.linhas;
+  var cont = { nova:0, atualiza:0, ignorada:0, erro:0, corrigida:0 };
+  L.forEach(function(r){ cont[r.status]++; if (r.corrigida && (r.status === 'nova' || r.status === 'atualiza')) cont.corrigida++; });
+  var chip = function(txt, cor) { return '<span style="padding:4px 11px;border-radius:20px;font-size:11px;font-weight:700;border:1px solid ' + cor + ';color:' + cor + ';">' + txt + '</span>'; };
+  document.getElementById('prev-import-resumo').innerHTML =
+    '<div style="font-size:13px;margin-bottom:8px;"><b>' + L.length + '</b> linha(s) lidas. Entram com status <b>PROGRAMADO</b> (OS ALCOA + data da programação ALCOA):</div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap;">'
+    + chip('Novas: ' + cont.nova, '#6366f1') + chip('Atualizações: ' + cont.atualiza, '#0ea5e9')
+    + chip('Ignoradas: ' + cont.ignorada, '#94a3b8') + chip('Com erro: ' + cont.erro, '#ef4444')
+    + (cont.corrigida ? chip('Placas corrigidas: ' + cont.corrigida, '#f59e0b') : '') + '</div>';
+  var cor = { nova:'#6366f1', atualiza:'#0ea5e9', ignorada:'#94a3b8', erro:'#ef4444' };
+  var ord = { erro:0, ignorada:1, atualiza:2, nova:3 };
+  var linhas = L.slice().sort(function(a, b){ return (ord[a.status] - ord[b.status]) || (a.linha - b.linha); });
+  document.getElementById('prev-import-tabela').innerHTML =
+    '<table style="width:100%;border-collapse:collapse;font-size:12px;"><tr>'
+    + ['Linha','OS ALCOA','Placa','Serviço','Data','Resultado'].map(function(h){ return '<th style="text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);position:sticky;top:0;background:var(--bg2);">' + h + '</th>'; }).join('') + '</tr>'
+    + linhas.map(function(r) {
+        return '<tr><td style="padding:6px 8px;border-bottom:1px solid var(--border);">' + r.linha + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid var(--border);">' + (r.os || '—') + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid var(--border);font-weight:700;">' + (r.placa || r.placaPl) + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid var(--border);">' + (r.desc || '—') + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid var(--border);">' + (r.data ? _prevBR(r.data) : '—') + '</td>'
+          + '<td style="padding:6px 8px;border-bottom:1px solid var(--border);color:' + cor[r.status] + ';font-weight:600;">' + r.msg + '</td></tr>';
+      }).join('') + '</table>';
+  var n = cont.nova + cont.atualiza;
+  var btn = document.getElementById('prev-import-btn');
+  btn.disabled = !n;
+  btn.textContent = n ? ('Importar ' + n + ' programação(ões)') : 'Nada a importar';
+}
+
+async function _impConfirmar() {
+  var itens = _imp.linhas.filter(function(r){ return r.status === 'nova' || r.status === 'atualiza'; });
+  if (!itens.length) return;
+  var btn = document.getElementById('prev-import-btn');
+  btn.disabled = true; btn.textContent = 'Importando...';
+  var stamp = new Date().toISOString(); // mesmo carimbo para todo o lote
+  try {
+    for (var i = 0; i < itens.length; i += 400) {
+      var batch = writeBatch(db);
+      itens.slice(i, i + 400).forEach(function(r) {
+        var ref = doc(db, 'servicos_historico', 'alcoa_' + r.os);
+        if (r.status === 'nova') {
+          batch.set(ref, {
+            placa:r.placa, nfr:r.veic.nfr || '', tipo:r.veic.tipo || '', servicoId:r.srv.id, servicoNome:r.srv.nome,
+            kmRegistrado:0, dataRegistro:stamp, dataExecucao:'', status:'PROGRAMADO',
+            os:'', osAlcoa:r.os, dataProgramada:'', dataProgramadaAlcoa:r.data,
+            tecnico:'', obs:'', origem:'ALCOA_PLANILHA', importadoEm:stamp
+          });
+        } else {
+          batch.update(ref, { placa:r.placa, servicoId:r.srv.id, servicoNome:r.srv.nome, osAlcoa:r.os, dataProgramadaAlcoa:r.data });
+        }
+      });
+      await batch.commit();
+    }
+    fecharImportarAlcoa();
+    await carregarQuadroPreventivas(true);
+    if (window._dashAberto && window._dashAberto()) window._dashRecarregar();
+    showToast(itens.length + ' programação(ões) ALCOA importadas com status PROGRAMADO.');
+  } catch(e) {
+    btn.disabled = false; btn.textContent = 'Importar ' + itens.length + ' programação(ões)';
+    showToast('Erro ao importar: ' + (e && e.message ? e.message : String(e)));
+  }
+}
+
+window.abrirImportarAlcoa  = abrirImportarAlcoa;
+window.fecharImportarAlcoa = fecharImportarAlcoa;
+window._impLerArquivo      = _impLerArquivo;
+window._impConfirmar       = _impConfirmar;
+
 window.carregarQuadroPreventivas = carregarQuadroPreventivas;
 window.toggleFiltroPrev          = toggleFiltroPrev;
 window.limparFiltroStatusPrev    = limparFiltroStatusPrev;
@@ -9994,6 +10200,8 @@ window.fecharDetalhePrev         = fecharDetalhePrev;
 window.abrirModalPrevDoDet       = abrirModalPrevDoDet;
 window.abrirEditarPrev           = abrirEditarPrev;
 window._prevExecutarProg         = _prevExecutarProg;
+window._prevEditarProg           = _prevEditarProg;
+window._prevAbrirProg            = _prevAbrirProg;
 window.fecharEditarPrev          = fecharEditarPrev;
 window.salvarEdicaoPrev          = salvarEdicaoPrev;
 window.excluirRegistroPrev       = excluirRegistroPrev;
@@ -11023,6 +11231,25 @@ window._higToggleFiltro      = _higToggleFiltro;
           <input id="prev-limpar-conf" type="text" disabled oninput="window._limparChecar()" placeholder="LIMPAR" style="width:100%;padding:8px 10px;border:1px solid var(--border2);border-radius:7px;font-size:13px;background:var(--bg3);color:var(--text);">
         </div>
         <button id="prev-limpar-btn-del" disabled onclick="window._limparExecutar()" style="padding:10px 16px;border-radius:8px;border:none;background:#ef4444;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">🗑 Apagar tudo de A e C</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ IMPORTAR PROGRAMAÇÃO ALCOA ══ -->
+  <div id="prev-import-ov" style="display:none;position:fixed;inset:0;z-index:3800;background:rgba(0,0,0,.65);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)window.fecharImportarAlcoa()">
+    <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;width:900px;max-width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden;">
+      <div style="padding:14px 18px;background:var(--bg3);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-family:'Barlow Condensed',sans-serif;font-size:17px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;">Importar programação ALCOA</div>
+        <button onclick="window.fecharImportarAlcoa()" style="background:none;border:none;cursor:pointer;color:var(--text3);font-size:20px;line-height:1;">✕</button>
+      </div>
+      <div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;overflow:hidden;min-height:0;">
+        <input id="prev-import-file" type="file" accept=".xlsx,.xls" onchange="window._impLerArquivo(this)" style="font-size:13px;">
+        <div id="prev-import-resumo" style="color:var(--text);"></div>
+        <div id="prev-import-tabela" style="overflow:auto;min-height:0;max-height:48vh;border:1px solid var(--border);border-radius:8px;"></div>
+      </div>
+      <div style="padding:12px 18px;border-top:1px solid var(--border);display:flex;gap:10px;justify-content:flex-end;background:var(--bg3);">
+        <button onclick="window.fecharImportarAlcoa()" style="padding:9px 20px;border-radius:8px;border:1px solid var(--border2);background:var(--bg3);font-size:13px;font-weight:600;color:var(--text2);cursor:pointer;">Cancelar</button>
+        <button id="prev-import-btn" disabled onclick="window._impConfirmar()" style="padding:9px 20px;border-radius:8px;border:none;background:#6366f1;font-size:13px;font-weight:700;color:#fff;cursor:pointer;">Importar</button>
       </div>
     </div>
   </div>
