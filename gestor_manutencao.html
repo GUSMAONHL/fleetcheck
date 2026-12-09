@@ -1502,6 +1502,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             <div style="font-size:12px;color:var(--text3);" id="prev-ultima-atualiz">--</div>
+            <button onclick="window.abrirLimparPrev()" style="display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;border:1px solid rgba(239,68,68,.5);background:transparent;font-size:12px;font-weight:600;color:#ef4444;cursor:pointer;" title="Apagar o histórico de Preventiva A e C (com backup)">🧹 Limpar A/C</button>
             <button onclick="window.abrirDashPrev()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--blue);background:rgba(26,95,212,.08);font-size:12px;font-weight:700;color:var(--blue);cursor:pointer;" title="Dash de preventivas: realizado × pendente por mês">📊 Dash</button>
             <button onclick="window.carregarQuadroPreventivas()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);font-size:12px;font-weight:600;color:var(--text2);cursor:pointer;transition:all .15s;"
               onmouseover="this.style.background='var(--blue)';this.style.color='#fff';this.style.borderColor='var(--blue)'"
@@ -8535,6 +8536,13 @@ let _prevLetraKpi        = null;    // letra do card de KPI clicado (A|C) — pa
 // Painel de Preventivas considera apenas a operação de Poços de Caldas
 function _prevEhPocos(v) { return (v.operacao || 'POÇOS DE CALDAS') === 'POÇOS DE CALDAS'; }
 
+// Data efetiva da programação = a mais cedo entre a data NHL e a data ALCOA (senão, a data do lançamento)
+function _prevDataProgEf(o) {
+  var ds = [o.dataProgramada, o.dataProgramadaAlcoa].filter(Boolean).sort();
+  return ds.length ? ds[0] : String(o.dataRegistro || '').slice(0,10);
+}
+function _prevBR(iso) { return iso ? String(iso).split('-').reverse().join('/') : ''; }
+
 // Identifica se o serviço é Preventiva A ou C pelo nome ('' se nenhuma)
 function _prevLetraSrv(srv) {
   var n = (srv.nome || '').toUpperCase();
@@ -8610,9 +8618,9 @@ async function carregarQuadroPreventivas(forcar) {
       const key = dd.placa + '::' + dd.servicoId;
       if (!dd.dataExecucao) {
         // Sem data de execução: só vale como PROGRAMADO se tiver OS (ou status gravado)
-        if (dd.os || dd.status === 'PROGRAMADO') {
+        if (dd.os || dd.osAlcoa || dd.status === 'PROGRAMADO') {
           if (!_prevProg[key] || (dd.dataRegistro||'') > (_prevProg[key].dataRegistro||'')) {
-            _prevProg[key] = { id:d.id, dataRegistro:dd.dataRegistro||'', dataProgramada:dd.dataProgramada || String(dd.dataRegistro||'').slice(0,10), os:dd.os||'', tecnico:dd.tecnico||'', obs:dd.obs||'' };
+            _prevProg[key] = { id:d.id, dataRegistro:dd.dataRegistro||'', dataProgramada:dd.dataProgramada||'', dataProgramadaAlcoa:dd.dataProgramadaAlcoa||'', os:dd.os||'', osAlcoa:dd.osAlcoa||'', tecnico:dd.tecnico||'', obs:dd.obs||'' };
           }
         }
         return;
@@ -8622,6 +8630,7 @@ async function carregarQuadroPreventivas(forcar) {
           dataRegistro: dd.dataRegistro || '',
           dataExecucao: dd.dataExecucao || '',
           os:           dd.os || '',
+          osAlcoa:      dd.osAlcoa || '',
           tecnico:      dd.tecnico || '',
           obs:          dd.obs || ''
         };
@@ -8986,8 +8995,14 @@ function _prevRenderCorpo() {
               var dtProg = c.prog.dataRegistro ? new Date(c.prog.dataRegistro).toLocaleDateString('pt-BR') : '';
               var _hj = new Date();
               var _hI = _hj.getFullYear() + '-' + String(_hj.getMonth()+1).padStart(2,'0') + '-' + String(_hj.getDate()).padStart(2,'0');
-              var _dpTxt  = c.prog.dataProgramada ? c.prog.dataProgramada.split('-').reverse().join('/') : '';
-              var _dpVenc = !!c.prog.dataProgramada && c.prog.dataProgramada < _hI;
+              var _dpEf   = _prevDataProgEf(c.prog);
+              var _dpVenc = !!_dpEf && _dpEf < _hI;
+              var _osHtml = '';
+              var _bdg = 'background:rgba(255,255,255,.22);border-radius:4px;padding:2px 8px;font-size:10px;font-weight:700;';
+              var _dtf = function(d){ return d ? '<span style="font-size:10px;opacity:.9;margin-left:5px;' + (d < _hI ? 'color:#fde047;font-weight:700;' : '') + '">p/ ' + _prevBR(d) + '</span>' : ''; };
+              if (c.prog.os)      _osHtml += '<div style="margin-top:5px;"><span style="' + _bdg + '">NHL ' + c.prog.os + '</span>' + _dtf(c.prog.dataProgramada) + '</div>';
+              if (c.prog.osAlcoa) _osHtml += '<div style="margin-top:4px;"><span style="' + _bdg + '">ALCOA ' + c.prog.osAlcoa + '</span>' + _dtf(c.prog.dataProgramadaAlcoa) + '</div>';
+              if (!_osHtml) _osHtml = '<div style="margin-top:5px;"><span style="' + _bdg + '">sem OS</span></div>';
               var vencTxt = '';
               if (c.proxData) {
                 vencTxt = '<div style="font-size:11px;font-weight:600;opacity:.85;margin-top:5px;">Venc. ' + c.proxData.toLocaleDateString('pt-BR')
@@ -8997,9 +9012,9 @@ function _prevRenderCorpo() {
                 + ' style="padding:10px 8px;background:#6366f1;color:#fff;border-left:1px solid rgba(0,0,0,.08);text-align:center;cursor:pointer;transition:filter .15s;"'
                 + ' onmouseover="this.style.filter=\'brightness(.88)\'" onmouseout="this.style.filter=\'none\'">'
                 + '<div style="font-size:16px;font-weight:900;letter-spacing:.5px;line-height:1.1;">PROGRAMADO</div>'
-                + '<div style="margin-top:5px;"><span style="background:rgba(255,255,255,.22);border-radius:4px;padding:2px 8px;font-size:10px;font-weight:700;">' + (c.prog.os || 'sem OS') + '</span></div>'
+                + _osHtml
                 + vencTxt
-                + (_dpTxt ? '<div style="font-size:11px;font-weight:700;margin-top:4px;' + (_dpVenc ? 'color:#fde047;' : 'opacity:.95;') + '">Programado p/ ' + _dpTxt + (_dpVenc ? ' ⚠' : '') + '</div>' : '')
+                + (_dpVenc ? '<div style="font-size:11px;font-weight:700;margin-top:4px;color:#fde047;">⚠ programação vencida</div>' : '')
                 + '<div style="margin-top:6px;"><button onclick="event.stopPropagation();window._prevExecutarProg(\''+placaEsc+'\',\''+srvIdEsc+'\',\''+srvNomEsc+'\')" '
                 + 'style="font-size:10px;font-weight:700;background:#fff;border:none;color:#4338ca;border-radius:5px;padding:3px 10px;cursor:pointer;">✓ Executar</button></div>'
                 + '</div>';
@@ -9029,6 +9044,7 @@ function _prevRenderCorpo() {
                 + c.exec.dataExecucao.split('-').reverse().join('/') + '</div>'
               : '';
 
+            var alcoaBadge = (c.exec && c.exec.osAlcoa) ? '<div style="margin-top:4px;"><span style="background:rgba(0,0,0,.15);color:#000;border-radius:4px;padding:2px 8px;font-size:9px;font-weight:700;">ALCOA ' + c.exec.osAlcoa + '</span></div>' : '';
             var osBadge = '';
             if (c.exec && c.exec.os) {
               osBadge = '<div style="margin-top:5px;"><span style="background:rgba(0,0,0,.15);color:#000;border-radius:4px;padding:2px 8px;font-size:9px;font-weight:700;">' + c.exec.os + '</span></div>'
@@ -9046,7 +9062,7 @@ function _prevRenderCorpo() {
             return '<div onclick="window.abrirDetalhePrev(\''+placaEsc+'\',\''+srvIdEsc+'\',\''+srvNomEsc+'\')"'
               + ' style="padding:10px 8px;background:'+bg+';border-left:1px solid rgba(0,0,0,.08);text-align:center;cursor:pointer;transition:filter .15s;"'
               + ' onmouseover="this.style.filter=\'brightness(.85)\'" onmouseout="this.style.filter=\'none\'">'
-              + diasDestaque + proxLine + ultLine + osBadge
+              + diasDestaque + proxLine + ultLine + osBadge + alcoaBadge
               + '</div>';
           }).join('');
 
@@ -9117,9 +9133,14 @@ function abrirModalPrev(placa, servicoId, servicoNome, modo) {
   _prevModalCtx = { placa:placa, nfr:nfr, tipo:tipo, servicoId:servicoId, servicoNome:servicoNome, modo:(modo || 'novo') };
   var _ehProg = (modo === 'programar');
   document.getElementById('prev-modal-head').textContent = _ehProg ? 'Programar Preventiva' : 'Registrar Execução';
-  document.getElementById('prev-exec-data-lbl').textContent = _ehProg ? 'Data Programada *' : 'Data de Execução';
+  document.getElementById('prev-exec-data-lbl').textContent = _ehProg ? 'Data Programação NHL' : 'Data de Execução';
   document.getElementById('prev-modal-btn').textContent = _ehProg ? '📅 Programar' : '✓ Confirmar';
   document.getElementById('prev-exec-os').style.borderColor = '';
+  document.getElementById('prev-exec-alcoa-row').style.display = _ehProg ? 'grid' : 'none';
+  document.getElementById('prev-exec-os-alcoa').value = '';
+  document.getElementById('prev-exec-data-alcoa').value = '';
+  document.getElementById('prev-exec-os-alcoa').style.borderColor = '';
+  document.getElementById('prev-exec-data-alcoa').style.borderColor = '';
   document.getElementById('prev-modal-titulo').textContent = servicoNome;
   document.getElementById('prev-modal-sub').textContent    = placa + (nfr ? ' — Nº'+nfr : '') + (tipo ? ' · '+tipo : '');
   document.getElementById('prev-exec-os').value      = '';
@@ -9140,44 +9161,42 @@ function fecharModalPrev() {
 
 // PROGRAMAR: operador lança a OS no card; ainda sem data de execução → status PROGRAMADO
 async function _prevConfirmarProgramar() {
-  var ctx     = _prevModalCtx;
-  var osNum   = document.getElementById('prev-exec-os').value.trim();
-  var tecnico = document.getElementById('prev-exec-tecnico').value.trim();
-  var obs     = document.getElementById('prev-exec-obs').value.trim();
-  var dataProg = document.getElementById('prev-exec-data').value;
-  if (!dataProg) {
-    document.getElementById('prev-exec-data').style.borderColor = '#ef4444';
-    document.getElementById('prev-exec-data').focus();
-    showToast('Informe a data programada.');
-    return;
-  }
-  document.getElementById('prev-exec-data').style.borderColor = '';
-  if (!osNum) {
-    document.getElementById('prev-exec-os').style.borderColor = '#ef4444';
-    document.getElementById('prev-exec-os').focus();
-    showToast('Informe o número da OS para programar.');
-    return;
-  }
+  var ctx = _prevModalCtx;
+  var val = function(id){ return document.getElementById(id).value.trim(); };
+  var osNum   = val('prev-exec-os');
+  var osAlcoa = val('prev-exec-os-alcoa');
+  var tecnico = val('prev-exec-tecnico');
+  var obs     = val('prev-exec-obs');
+  var dtNhl   = document.getElementById('prev-exec-data').value;
+  var dtAlcoa = document.getElementById('prev-exec-data-alcoa').value;
+  ['prev-exec-os','prev-exec-os-alcoa','prev-exec-data','prev-exec-data-alcoa'].forEach(function(id){ document.getElementById(id).style.borderColor = ''; });
+  function erro(id, msg) { var el = document.getElementById(id); el.style.borderColor = '#ef4444'; el.focus(); showToast(msg); }
+  if (!osNum && !osAlcoa) { erro('prev-exec-os', 'Informe a OS NHL ou a OS ALCOA para programar.'); return; }
+  if (osNum && !dtNhl) { erro('prev-exec-data', 'Informe a data da programação da OS NHL.'); return; }
+  if (osAlcoa && !dtAlcoa) { erro('prev-exec-data-alcoa', 'Informe a data da programação da OS ALCOA.'); return; }
+  var dataProg = osNum ? dtNhl : '';
+  var dataProgAlcoa = osAlcoa ? dtAlcoa : '';
   var key = ctx.placa + '::' + ctx.servicoId;
   try {
     if (_prevProg[key]) {
       // já existe programação aberta: atualiza em vez de duplicar
-      await updateDoc(doc(db, 'servicos_historico', _prevProg[key].id), { os:osNum, tecnico:tecnico, obs:obs, dataProgramada:dataProg });
-      _prevProg[key].os = osNum; _prevProg[key].tecnico = tecnico; _prevProg[key].obs = obs; _prevProg[key].dataProgramada = dataProg;
+      await updateDoc(doc(db, 'servicos_historico', _prevProg[key].id), { os:osNum, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs, dataProgramada:dataProg, dataProgramadaAlcoa:dataProgAlcoa });
+      Object.assign(_prevProg[key], { os:osNum, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs, dataProgramada:dataProg, dataProgramadaAlcoa:dataProgAlcoa });
     } else {
       var dataISO = new Date().toISOString();
       var id = ctx.placa + '_' + ctx.servicoId + '_' + Date.now();
       await setDoc(doc(db, 'servicos_historico', id), {
         placa:ctx.placa, nfr:ctx.nfr, tipo:ctx.tipo, servicoId:ctx.servicoId, servicoNome:ctx.servicoNome,
-        kmRegistrado:0, dataRegistro:dataISO, dataExecucao:'', status:'PROGRAMADO', dataProgramada:dataProg,
-        os:osNum, tecnico:tecnico, obs:obs
+        kmRegistrado:0, dataRegistro:dataISO, dataExecucao:'', status:'PROGRAMADO',
+        dataProgramada:dataProg, dataProgramadaAlcoa:dataProgAlcoa,
+        os:osNum, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs
       });
-      _prevProg[key] = { id:id, dataRegistro:dataISO, dataProgramada:dataProg, os:osNum, tecnico:tecnico, obs:obs };
+      _prevProg[key] = { id:id, dataRegistro:dataISO, dataProgramada:dataProg, dataProgramadaAlcoa:dataProgAlcoa, os:osNum, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs };
     }
     fecharModalPrev();
     _prevRenderCorpo();
     if (window._dashAberto && window._dashAberto()) window._dashRecarregar();
-    showToast('Preventiva programada! OS: ' + osNum);
+    showToast('Preventiva programada!' + (osNum ? ' OS NHL: ' + osNum : '') + (osAlcoa ? ' · OS ALCOA: ' + osAlcoa : ''));
   } catch(e) {
     showToast('Erro ao programar: ' + (e && e.message ? e.message : String(e)));
   }
@@ -9189,7 +9208,7 @@ function _prevExecutarProg(placa, servicoId, srvNome) {
   if (!p) return;
   var h = new Date();
   var hojeIso = h.getFullYear() + '-' + String(h.getMonth()+1).padStart(2,'0') + '-' + String(h.getDate()).padStart(2,'0');
-  abrirEditarPrev(p.id, hojeIso, p.os || '', p.tecnico || '', p.obs || '', srvNome + ' · ' + placa, true, p.dataProgramada || '');
+  abrirEditarPrev(p.id, hojeIso, p.os || '', p.tecnico || '', p.obs || '', srvNome + ' · ' + placa, true, p.dataProgramada || '', p.osAlcoa || '', p.dataProgramadaAlcoa || '');
 }
 
 async function confirmarExecPrev() {
@@ -9330,9 +9349,12 @@ async function abrirDetalhePrev(placa, servicoId, srvNome) {
       const tecEsc    = tec.replace(/'/g,'&#39;');
       const obsEsc    = obs.replace(/'/g,'&#39;');
       const subtEsc   = (srvNome+' · '+placa).replace(/'/g,'&#39;');
-      const dpIso     = r.dataProgramada || (isProg ? String(r.dataRegistro||'').slice(0,10) : '');
-      const dpEsc     = dpIso.replace(/'/g,'&#39;');
+      const dpIso     = isProg ? _prevDataProgEf(r) : (r.dataProgramada || '');
       const dpFmt     = dpIso ? dpIso.split('-').reverse().join('/') : '';
+      const dpEsc     = (r.dataProgramada || (isProg && r.os ? String(r.dataRegistro||'').slice(0,10) : '')).replace(/'/g,'&#39;');
+      const osA       = r.osAlcoa || '';
+      const osAEsc    = osA.replace(/'/g,'&#39;');
+      const dpaEsc    = (r.dataProgramadaAlcoa || '').replace(/'/g,'&#39;');
 
       rows += '<tr style="border-bottom:1px solid var(--border);'+(isMaisRecente?'background:rgba(59,130,246,.05);':'')+'">'
         + '<td style="padding:10px 12px;font-size:12px;font-weight:'+(isMaisRecente?'700':'400')+';color:var(--text);">'
@@ -9345,11 +9367,12 @@ async function abrirDetalhePrev(placa, servicoId, srvNome) {
         + '<td style="padding:10px 12px;font-size:12px;color:var(--text2);">'
         + (os ? '<span style="background:rgba(59,130,246,.12);color:var(--blue);border-radius:5px;padding:2px 8px;font-size:11px;font-weight:700;">'+os+'</span>'
               : '<span style="color:var(--text3);font-size:11px;">—</span>')
+        + (osA ? '<div style="margin-top:3px;"><span style="background:rgba(245,158,11,.15);color:#b45309;border-radius:5px;padding:2px 8px;font-size:11px;font-weight:700;">ALCOA ' + osA + '</span></div>' : '')
         + '</td>'
         + '<td style="padding:10px 12px;font-size:11px;color:var(--text2);">' + (tec||'—') + '</td>'
         + '<td style="padding:6px 8px;text-align:center;white-space:nowrap;">'
         + (isProg ? '<button onclick="window.fecharDetalhePrev();window._prevExecutarProg(\''+placa.replace(/'/g,'&#39;')+'\',\''+servicoId.replace(/'/g,'&#39;')+'\',\''+srvNome.replace(/'/g,'&#39;')+'\')" title="Informar a data de execução" style="background:#6366f1;border:none;color:#fff;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:11px;font-weight:700;margin-right:4px;">✓ Executar</button>' : '')
-        + '<button onclick="window.abrirEditarPrev(\''+docIdEsc+'\',\''+dataEsc+'\',\''+osEsc+'\',\''+tecEsc+'\',\''+obsEsc+'\',\''+subtEsc+'\','+(isProg?'true':'false')+',\''+dpEsc+'\')" '
+        + '<button onclick="window.abrirEditarPrev(\''+docIdEsc+'\',\''+dataEsc+'\',\''+osEsc+'\',\''+tecEsc+'\',\''+obsEsc+'\',\''+subtEsc+'\','+(isProg?'true':'false')+',\''+dpEsc+'\',\''+osAEsc+'\',\''+dpaEsc+'\')" '
         + 'title="Editar este registro" '
         + 'style="background:none;border:1px solid rgba(59,130,246,.5);color:var(--blue);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:11px;font-weight:600;transition:all .15s;margin-right:4px;" '
         + 'onmouseover="this.style.background=\'var(--blue)\';this.style.color=\'#fff\'" '
@@ -9374,7 +9397,7 @@ async function abrirDetalhePrev(placa, servicoId, srvNome) {
       + '<th style="padding:9px 12px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text2);text-align:left;">Data Execução</th>'
       + '<th style="padding:9px 12px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text2);text-align:left;">Próxima Data</th>'
       + '<th style="padding:9px 12px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text2);text-align:center;">Situação</th>'
-      + '<th style="padding:9px 12px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text2);text-align:left;">OS</th>'
+      + '<th style="padding:9px 12px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text2);text-align:left;">OS (NHL / ALCOA)</th>'
       + '<th style="padding:9px 12px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--text2);text-align:left;">Técnico</th>'
       + '<th style="padding:9px 10px;width:140px;"></th>'
       + '</tr></thead>'
@@ -9405,7 +9428,7 @@ function abrirModalPrevDoDet() {
 }
 
 // ── Editar Registro de Preventiva ──
-function abrirEditarPrev(docId, dataExec, os, tecnico, obs, subtitulo, prog, dataProg) {
+function abrirEditarPrev(docId, dataExec, os, tecnico, obs, subtitulo, prog, dataProg, osAlcoa, dataProgAlcoa) {
   document.getElementById('prev-edit-docid').value      = docId;
   document.getElementById('prev-edit-data').value       = dataExec;
   document.getElementById('prev-edit-os').value         = os;
@@ -9415,6 +9438,9 @@ function abrirEditarPrev(docId, dataExec, os, tecnico, obs, subtitulo, prog, dat
   document.getElementById('prev-edit-prog').value = prog ? '1' : '';
   document.getElementById('prev-edit-dprog').value = dataProg || '';
   document.getElementById('prev-edit-dprog-wrap').style.display = prog ? 'flex' : 'none';
+  document.getElementById('prev-edit-dprog-alcoa').value = dataProgAlcoa || '';
+  document.getElementById('prev-edit-dprog-alcoa-wrap').style.display = prog ? 'flex' : 'none';
+  document.getElementById('prev-edit-os-alcoa').value = osAlcoa || '';
   document.getElementById('prev-edit-titulo').textContent = prog ? 'Registrar execução (programado)' : 'Editar Registro';
   document.getElementById('prev-edit-ov').style.display = 'flex';
 }
@@ -9433,11 +9459,15 @@ async function salvarEdicaoPrev() {
 
   const ehProg = document.getElementById('prev-edit-prog').value === '1';
   const dprog  = document.getElementById('prev-edit-dprog').value.trim();
+  const osAlcoa = document.getElementById('prev-edit-os-alcoa').value.trim();
+  const dprogAlcoa = document.getElementById('prev-edit-dprog-alcoa').value.trim();
   if (!docId) return;
-  if (ehProg && !dataExec && !dprog) { showToast('Informe a data programada.'); return; }
-  if (!dataExec && !(ehProg && os)) {
-    showToast(ehProg ? 'Informe a data de execução (ou mantenha a OS para continuar programado).' : 'Data de execução é obrigatória.');
-    return;
+  if (!dataExec) {
+    if (!ehProg) { showToast('Data de execução é obrigatória.'); return; }
+    // continua PROGRAMADO: precisa de OS e da data de programação de cada OS informada
+    if (!os && !osAlcoa) { showToast('Informe a data de execução (ou mantenha a OS NHL / ALCOA para continuar programado).'); return; }
+    if (os && !dprog) { showToast('Informe a data da programação da OS NHL.'); return; }
+    if (osAlcoa && !dprogAlcoa) { showToast('Informe a data da programação da OS ALCOA.'); return; }
   }
 
   btn.disabled = true; btn.textContent = 'Salvando…';
@@ -9445,20 +9475,20 @@ async function salvarEdicaoPrev() {
     await updateDoc(doc(db, 'servicos_historico', docId), {
       dataExecucao: dataExec,
       status: dataExec ? 'EXECUTADA' : 'PROGRAMADO',
-      ...(ehProg && dprog ? { dataProgramada: dprog } : {}),
-      os, tecnico, obs
+      ...(ehProg ? { dataProgramada: os ? dprog : '', dataProgramadaAlcoa: osAlcoa ? dprogAlcoa : '' } : {}),
+      os, osAlcoa, tecnico, obs
     });
     // Programado → Executada: move do cache de programados para o histórico (ciclo passa a contar da data)
     var kProg = Object.keys(_prevProg).find(function(k){ return _prevProg[k].id === docId; });
     if (kProg) {
       if (dataExec) {
         if (!_prevHistorico) _prevHistorico = {};
-        _prevHistorico[kProg] = { dataRegistro:_prevProg[kProg].dataRegistro, dataExecucao:dataExec, os:os, tecnico:tecnico, obs:obs };
+        _prevHistorico[kProg] = { dataRegistro:_prevProg[kProg].dataRegistro, dataExecucao:dataExec, os:os, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs };
         delete _prevProg[kProg];
         showToast('Execução registrada! O ciclo passa a contar a partir de ' + dataExec.split('-').reverse().join('/'));
       } else {
-        _prevProg[kProg].os = os; _prevProg[kProg].tecnico = tecnico; _prevProg[kProg].obs = obs;
-        if (dprog) _prevProg[kProg].dataProgramada = dprog;
+        Object.assign(_prevProg[kProg], { os:os, osAlcoa:osAlcoa, tecnico:tecnico, obs:obs,
+          dataProgramada: os ? dprog : '', dataProgramadaAlcoa: osAlcoa ? dprogAlcoa : '' });
       }
     }
     if (window._dashAberto && window._dashAberto()) window._dashRecarregar();
@@ -9526,8 +9556,8 @@ async function _dashCarregarHist() {
     var x = d.data();
     if (!x.placa || !x.servicoId) return;
     // programações: têm data programada (ou são programados antigos, usa a data do lançamento)
-    var dp = x.dataProgramada || ((!x.dataExecucao && x.os) ? String(x.dataRegistro || '').slice(0,10) : '');
-    if (dp) progs.push({ placa:x.placa, servicoId:x.servicoId, dp:String(dp).slice(0,10), de:x.dataExecucao ? String(x.dataExecucao).slice(0,10) : '', os:x.os || '' });
+    var dp = [x.dataProgramada, x.dataProgramadaAlcoa].filter(Boolean).sort()[0] || ((!x.dataExecucao && (x.os || x.osAlcoa)) ? String(x.dataRegistro || '').slice(0,10) : '');
+    if (dp) progs.push({ placa:x.placa, servicoId:x.servicoId, dp:String(dp).slice(0,10), de:x.dataExecucao ? String(x.dataExecucao).slice(0,10) : '', os:x.os || '', osAlcoa:x.osAlcoa || '' });
     if (!x.dataExecucao) return;
     var k = x.placa + '::' + x.servicoId;
     (idx[k] = idx[k] || []).push(String(x.dataExecucao).slice(0,10));
@@ -9646,7 +9676,7 @@ function _dashCardProg() {
     res[L].aberta++;
     var dias = Math.round((hojeD - _dashParse(g.dp)) / 86400000); // >0 = dias de atraso
     if (dias > 0) res[L].venc++;
-    res.lista.push({ placa:g.placa, nfr:v.nfr, L:L, srv:srv, os:g.os, dp:g.dp, dias:dias });
+    res.lista.push({ placa:g.placa, nfr:v.nfr, L:L, srv:srv, os:g.os, osAlcoa:g.osAlcoa, dp:g.dp, dias:dias });
   });
   function linha(nome, d) {
     var pc = _dashPct(d.exec, d.tot);
@@ -9667,11 +9697,11 @@ function _dashCardProg() {
     var nfr = p.nfr ? String(p.nfr).padStart(2,'0') : '';
     return '<tr' + (ativo ? ' class="dsh-lnk" title="Clique para informar a execução" onclick="window._prevExecutarProg(\'' + pl + '\',\'' + sid + '\',\'' + snm + '\')"' : '') + '>'
       + '<td>' + (nfr ? '<span class="dsh-pl">' + nfr + '</span> · ' : '') + p.placa + '</td>'
-      + '<td>Preventiva ' + p.L + '</td><td>' + (p.os || '—') + '</td>'
+      + '<td>Preventiva ' + p.L + '</td><td>' + ((p.os ? 'NHL ' + p.os : '') + (p.os && p.osAlcoa ? ' · ' : '') + (p.osAlcoa ? 'ALCOA ' + p.osAlcoa : '') || '—') + '</td>'
       + '<td>' + p.dp.split('-').reverse().join('/') + '</td><td>' + situ + '</td></tr>';
   }).join('');
   var tabela = lista.length
-    ? '<div class="dsh-tw" style="margin-top:12px;"><table><tr><th>Veículo</th><th>Serviço</th><th>OS</th><th>Data programada</th><th>Situação</th></tr>' + rows + '</table></div>'
+    ? '<div class="dsh-tw" style="margin-top:12px;"><table><tr><th>Veículo</th><th>Serviço</th><th>OS</th><th>Data programação</th><th>Situação</th></tr>' + rows + '</table></div>'
       + (lista.length > LIM ? '<div class="dsh-lg" style="margin-top:8px;">+ ' + (lista.length - LIM) + ' não executada(s) não exibida(s)</div>' : '')
     : '<div style="padding:14px;text-align:center;color:var(--text3);">' + (tt.tot ? 'Tudo que foi programado neste período já foi executado.' : 'Nenhuma preventiva programada para este período.') + '</div>';
   return '<div class="dsh-card"><h3>Programação do período <span class="dsh-tag">por data programada · não executadas listadas abaixo</span></h3>'
@@ -9753,7 +9783,7 @@ function _dashRender() {
     var sid = String(p.srv.id).replace(/'/g,"&#39;");
     var snm = String(p.srv.nome||'').replace(/'/g,"&#39;");
     var nfr = p.nfr ? String(p.nfr).padStart(2,'0') : '';
-    if (_prevProg[p.placa + '::' + p.srv.id]) situ += ' <span class="dsh-st" style="background:#6366f1;">PROGRAMADO · ' + (_prevProg[p.placa + '::' + p.srv.id].os || 'OS') + '</span>';
+    if (_prevProg[p.placa + '::' + p.srv.id]) situ += ' <span class="dsh-st" style="background:#6366f1;">PROGRAMADO · ' + (_prevProg[p.placa + '::' + p.srv.id].os || _prevProg[p.placa + '::' + p.srv.id].osAlcoa || 'OS') + '</span>';
     return '<tr class="dsh-lnk" onclick="window._dashAbrirReg(\'' + pl + '\',\'' + sid + '\',\'' + snm + '\')">'
       + '<td>' + (nfr ? '<span class="dsh-pl">' + nfr + '</span> · ' : '') + p.placa + '</td>'
       + '<td>' + (_DASH_CATEG[p.categ] || p.categ) + '</td>'
@@ -9840,6 +9870,112 @@ window._dashPeriodo    = _dashPeriodo;
 window._dashForca      = _dashForca;
 window._dashAbrirReg   = _dashAbrirReg;
 window._dashAberto     = function(){ return _dash.aberto; };
+
+// ══ LIMPAR DADOS — Preventivas A e C (backup JSON obrigatório + confirmação digitada) ══
+var _limpar = { docs:[], backup:false };
+
+async function abrirLimparPrev() {
+  var ov = document.getElementById('prev-limpar-ov');
+  ov.style.display = 'flex';
+  document.getElementById('prev-limpar-conf').value = '';
+  document.getElementById('prev-limpar-conf').disabled = true;
+  document.getElementById('prev-limpar-btn-bkp').disabled = true;
+  document.getElementById('prev-limpar-btn-del').disabled = true;
+  document.getElementById('prev-limpar-resumo').innerHTML = 'Carregando registros...';
+  _limpar = { docs:[], backup:false };
+  try {
+    if (!_prevServicos) await carregarQuadroPreventivas();
+    var ids = {};
+    _prevServicos.forEach(function(sv) { var L = _prevLetraSrv(sv); if (L) ids[sv.id] = L; });
+    var snap = await getDocs(collection(db, 'servicos_historico'));
+    var docs = [];
+    snap.forEach(function(d) {
+      var x = d.data();
+      if (ids[x.servicoId]) docs.push({ id:d.id, data:x, L:ids[x.servicoId] });
+    });
+    _limpar.docs = docs;
+    var cont = { A:0, C:0, prog:0, exec:0 };
+    docs.forEach(function(r) {
+      cont[r.L]++;
+      if (r.data.dataExecucao) cont.exec++; else cont.prog++;
+    });
+    document.getElementById('prev-limpar-resumo').innerHTML =
+      '<div style="font-size:13px;line-height:1.5;">Serão apagados <b>' + docs.length + ' registro(s)</b> do histórico de <b>Preventiva A e C</b>:</div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;">'
+      + '<span style="padding:4px 11px;border-radius:20px;font-size:11px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);">Preventiva A: <b>' + cont.A + '</b></span>'
+      + '<span style="padding:4px 11px;border-radius:20px;font-size:11px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);">Preventiva C: <b>' + cont.C + '</b></span>'
+      + '<span style="padding:4px 11px;border-radius:20px;font-size:11px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);">Executadas: <b>' + cont.exec + '</b></span>'
+      + '<span style="padding:4px 11px;border-radius:20px;font-size:11px;border:1px solid var(--border);background:var(--bg3);color:var(--text2);">Programadas: <b>' + cont.prog + '</b></span></div>'
+      + '<div style="font-size:11px;color:var(--text3);">Não afeta Higiene, cadastro de serviços, veículos, corretiva nem outras telas.</div>';
+    document.getElementById('prev-limpar-btn-bkp').disabled = !docs.length;
+    if (!docs.length) document.getElementById('prev-limpar-resumo').innerHTML += '<div style="margin-top:10px;color:var(--ok,#22c55e);font-weight:700;">Nada a limpar: não há registros de Preventiva A e C.</div>';
+  } catch(e) {
+    document.getElementById('prev-limpar-resumo').innerHTML = '<span style="color:#ef4444;">Erro ao carregar: ' + e.message + '</span>';
+  }
+}
+
+function fecharLimparPrev() { document.getElementById('prev-limpar-ov').style.display = 'none'; }
+
+function _limparBackup() {
+  if (!_limpar.docs.length) return;
+  var agora = new Date();
+  var pad = function(n){ return String(n).padStart(2,'0'); };
+  var stamp = agora.getFullYear() + '-' + pad(agora.getMonth()+1) + '-' + pad(agora.getDate()) + '_' + pad(agora.getHours()) + pad(agora.getMinutes());
+  var payload = {
+    geradoEm: agora.toISOString(),
+    colecao: 'servicos_historico',
+    escopo: 'Preventivas A e C',
+    total: _limpar.docs.length,
+    registros: _limpar.docs.map(function(r){ return Object.assign({ _id:r.id }, r.data); })
+  };
+  var blob = new Blob([JSON.stringify(payload, null, 2)], { type:'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = 'backup_preventivas_AC_' + stamp + '.json';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+  _limpar.backup = true;
+  document.getElementById('prev-limpar-btn-bkp').textContent = '✓ Backup baixado';
+  document.getElementById('prev-limpar-conf').disabled = false;
+  document.getElementById('prev-limpar-conf').focus();
+  showToast('Backup baixado. Confira o arquivo antes de apagar.');
+  _limparChecar();
+}
+
+function _limparChecar() {
+  var ok = _limpar.backup && _limpar.docs.length && document.getElementById('prev-limpar-conf').value.trim().toUpperCase() === 'LIMPAR';
+  document.getElementById('prev-limpar-btn-del').disabled = !ok;
+}
+
+async function _limparExecutar() {
+  if (!_limpar.backup || !_limpar.docs.length) return;
+  var btn = document.getElementById('prev-limpar-btn-del');
+  btn.disabled = true;
+  var total = _limpar.docs.length, feitos = 0;
+  try {
+    for (var i = 0; i < total; i += 20) {
+      var lote = _limpar.docs.slice(i, i + 20);
+      await Promise.all(lote.map(function(r){ return deleteDoc(doc(db, 'servicos_historico', r.id)); }));
+      feitos += lote.length;
+      btn.textContent = 'Apagando... ' + feitos + '/' + total;
+    }
+    fecharLimparPrev();
+    btn.textContent = '🗑 Apagar tudo de A e C';
+    await carregarQuadroPreventivas(true);
+    if (window._dashAberto && window._dashAberto()) window._dashRecarregar();
+    showToast(total + ' registro(s) de Preventiva A e C apagados.');
+  } catch(e) {
+    btn.textContent = '🗑 Apagar tudo de A e C';
+    btn.disabled = false;
+    showToast('Erro ao apagar (' + feitos + '/' + total + ' apagados): ' + (e && e.message ? e.message : String(e)));
+  }
+}
+
+window.abrirLimparPrev  = abrirLimparPrev;
+window.fecharLimparPrev = fecharLimparPrev;
+window._limparBackup    = _limparBackup;
+window._limparChecar    = _limparChecar;
+window._limparExecutar  = _limparExecutar;
 
 window.carregarQuadroPreventivas = carregarQuadroPreventivas;
 window.toggleFiltroPrev          = toggleFiltroPrev;
@@ -10740,8 +10876,14 @@ window._higToggleFiltro      = _higToggleFiltro;
         <input type="hidden" id="prev-edit-docid">
         <input type="hidden" id="prev-edit-prog">
         <div id="prev-edit-dprog-wrap" style="display:none;flex-direction:column;gap:6px;">
-          <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Data Programada</label>
+          <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Data Programação NHL</label>
           <input id="prev-edit-dprog" type="date"
+            style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);outline:none;transition:border .15s;"
+            onfocus="this.style.borderColor='var(--blue)'" onblur="this.style.borderColor='var(--border)'">
+        </div>
+        <div id="prev-edit-dprog-alcoa-wrap" style="display:none;flex-direction:column;gap:6px;">
+          <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Data Programação ALCOA</label>
+          <input id="prev-edit-dprog-alcoa" type="date"
             style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);outline:none;transition:border .15s;"
             onfocus="this.style.borderColor='var(--blue)'" onblur="this.style.borderColor='var(--border)'">
         </div>
@@ -10752,8 +10894,14 @@ window._higToggleFiltro      = _higToggleFiltro;
             onfocus="this.style.borderColor='var(--blue)'" onblur="this.style.borderColor='var(--border)'">
         </div>
         <div style="display:flex;flex-direction:column;gap:6px;">
-          <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Número da OS</label>
+          <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">OS NHL</label>
           <input id="prev-edit-os" type="text" placeholder="Ex: OS-1234"
+            style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);outline:none;transition:border .15s;"
+            onfocus="this.style.borderColor='var(--blue)'" onblur="this.style.borderColor='var(--border)'">
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <label style="font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">OS ALCOA</label>
+          <input id="prev-edit-os-alcoa" type="text" placeholder="Ex: OS ALCOA"
             style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);outline:none;transition:border .15s;"
             onfocus="this.style.borderColor='var(--blue)'" onblur="this.style.borderColor='var(--border)'">
         </div>
@@ -10859,6 +11007,26 @@ window._higToggleFiltro      = _higToggleFiltro;
     </div>
   </div>
 
+  <!-- ══ LIMPAR DADOS — Preventivas A e C ══ -->
+  <div id="prev-limpar-ov" style="display:none;position:fixed;inset:0;z-index:3800;background:rgba(0,0,0,.7);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)window.fecharLimparPrev()">
+    <div style="background:var(--bg2);border:1px solid #ef4444;border-radius:14px;width:520px;max-width:100%;box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden;">
+      <div style="padding:14px 18px;background:rgba(239,68,68,.1);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-family:'Barlow Condensed',sans-serif;font-size:17px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:#ef4444;">Limpar dados — Preventivas A e C</div>
+        <button onclick="window.fecharLimparPrev()" style="background:none;border:none;cursor:pointer;color:var(--text3);font-size:20px;line-height:1;">✕</button>
+      </div>
+      <div style="padding:18px;display:flex;flex-direction:column;gap:14px;">
+        <div id="prev-limpar-resumo" style="color:var(--text);"></div>
+        <div style="font-size:12px;color:#ef4444;font-weight:600;">Ação definitiva: não há como desfazer pelo portal.</div>
+        <button id="prev-limpar-btn-bkp" onclick="window._limparBackup()" style="padding:10px 16px;border-radius:8px;border:1px solid var(--blue);background:rgba(26,95,212,.08);color:var(--blue);font-size:13px;font-weight:700;cursor:pointer;">⬇ 1. Baixar backup (JSON)</button>
+        <div>
+          <label style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:5px;">2. Digite LIMPAR para confirmar</label>
+          <input id="prev-limpar-conf" type="text" disabled oninput="window._limparChecar()" placeholder="LIMPAR" style="width:100%;padding:8px 10px;border:1px solid var(--border2);border-radius:7px;font-size:13px;background:var(--bg3);color:var(--text);">
+        </div>
+        <button id="prev-limpar-btn-del" disabled onclick="window._limparExecutar()" style="padding:10px 16px;border-radius:8px;border:none;background:#ef4444;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">🗑 Apagar tudo de A e C</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-reg-prev" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3600;align-items:center;justify-content:center;" onclick="if(event.target===this)window.fecharModalPrev()">
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;width:480px;max-width:95vw;box-shadow:0 20px 60px rgba(0,0,0,.3);overflow:hidden;">
       <div style="padding:16px 20px;background:var(--bg3);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;">
@@ -10876,8 +11044,18 @@ window._higToggleFiltro      = _higToggleFiltro;
             <input type="date" id="prev-exec-data" style="width:100%;padding:8px 10px;border:1px solid var(--border2);border-radius:7px;font-size:13px;background:var(--bg3);color:var(--text);">
           </div>
           <div id="prev-exec-os-wrap">
-            <label style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:5px;">Número OS</label>
+            <label style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:5px;">OS NHL</label>
             <input type="text" id="prev-exec-os" placeholder="Ex: OS-2024-001" style="width:100%;padding:8px 10px;border:1px solid var(--border2);border-radius:7px;font-size:13px;background:var(--bg3);color:var(--text);">
+          </div>
+        </div>
+        <div id="prev-exec-alcoa-row" style="display:none;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px;">
+          <div>
+            <label style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:5px;">OS ALCOA</label>
+            <input type="text" id="prev-exec-os-alcoa" placeholder="Ex: OS ALCOA" style="width:100%;padding:8px 10px;border:1px solid var(--border2);border-radius:7px;font-size:13px;background:var(--bg3);color:var(--text);">
+          </div>
+          <div>
+            <label style="font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:5px;">Data Programação ALCOA</label>
+            <input type="date" id="prev-exec-data-alcoa" style="width:100%;padding:8px 10px;border:1px solid var(--border2);border-radius:7px;font-size:13px;background:var(--bg3);color:var(--text);">
           </div>
         </div>
         <div style="margin-bottom:12px;">
