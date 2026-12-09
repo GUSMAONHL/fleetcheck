@@ -1418,28 +1418,59 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
     <div class="page" id="page-preventivas" style="padding-top:0;">
       <!-- Sticky: KPIs + barra de ações -->
       <div id="prev-sticky-top" style="position:sticky;top:0;z-index:10;background:var(--bg);padding:12px 24px 10px;margin:0 -24px 4px;border-bottom:1px solid var(--border);">
-        <!-- KPIs -->
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:10px;">
-          <div class="kpi-card" id="prev-kpi-venc" onclick="window.toggleFiltroPrev('venc')" style="border-color:#ef4444;background:rgba(239,68,68,.08);cursor:pointer;">
-            <div class="kpi-val" id="prev-kpi-venc-val" style="color:#ef4444;">—</div>
-            <div class="kpi-lbl">Vencidas</div>
+        <!-- KPIs separados: Preventiva A e Preventiva C (somente Poços) -->
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:10px;margin-bottom:10px;">
+          <div style="border:1px solid var(--border);border-radius:12px;padding:8px 10px;background:var(--bg2);min-width:0;">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);margin-bottom:6px;">Preventiva A</div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+              <div class="kpi-card" id="prev-kpi-A-venc" onclick="window.toggleFiltroPrev('venc','A')" style="border-color:#ef4444;background:rgba(239,68,68,.08);cursor:pointer;padding:6px 8px;min-width:0;">
+                <div class="kpi-val" id="prev-kpi-A-venc-val" style="color:#ef4444;font-size:22px;line-height:1.1;">—</div>
+                <div class="kpi-lbl" style="font-size:9px;">Vencidas</div>
+              </div>
+              <div class="kpi-card" id="prev-kpi-A-warn" onclick="window.toggleFiltroPrev('warn','A')" style="border-color:var(--warn,#f59e0b);background:rgba(245,158,11,.08);cursor:pointer;padding:6px 8px;min-width:0;">
+                <div class="kpi-val" id="prev-kpi-A-warn-val" style="color:var(--warn,#f59e0b);font-size:22px;line-height:1.1;">—</div>
+                <div class="kpi-lbl" style="font-size:9px;">A Vencer (&lt;10d)</div>
+              </div>
+              <div class="kpi-card" id="prev-kpi-A-ok" onclick="window.toggleFiltroPrev('ok','A')" style="border-color:var(--ok,#22c55e);background:rgba(34,197,94,.08);cursor:pointer;padding:6px 8px;min-width:0;">
+                <div class="kpi-val" id="prev-kpi-A-ok-val" style="color:var(--ok,#22c55e);font-size:22px;line-height:1.1;">—</div>
+                <div class="kpi-lbl" style="font-size:9px;">Em Dia</div>
+              </div>
+              <div class="kpi-card" id="prev-kpi-A-pend" onclick="window.toggleFiltroPrev('pend','A')" style="border-color:var(--text3,#8a9ab0);background:rgba(148,163,184,.08);cursor:pointer;padding:6px 8px;min-width:0;">
+                <div class="kpi-val" id="prev-kpi-A-pend-val" style="color:var(--text3,#8a9ab0);font-size:22px;line-height:1.1;">—</div>
+                <div class="kpi-lbl" style="font-size:9px;">Sem Registro</div>
+              </div>
+            </div>
           </div>
-          <div class="kpi-card" id="prev-kpi-warn" onclick="window.toggleFiltroPrev('warn')" style="border-color:var(--warn,#f59e0b);background:rgba(245,158,11,.08);cursor:pointer;">
-            <div class="kpi-val" id="prev-kpi-warn-val" style="color:var(--warn,#f59e0b);">—</div>
-            <div class="kpi-lbl">A Vencer (&lt;10 dias)</div>
-          </div>
-          <div class="kpi-card" id="prev-kpi-ok" onclick="window.toggleFiltroPrev('ok')" style="border-color:var(--ok,#22c55e);background:rgba(34,197,94,.08);cursor:pointer;">
-            <div class="kpi-val" id="prev-kpi-ok-val" style="color:var(--ok,#22c55e);">—</div>
-            <div class="kpi-lbl">Em Dia</div>
-          </div>
-          <div class="kpi-card" id="prev-kpi-pend" onclick="window.toggleFiltroPrev('pend')" style="border-color:var(--text3,#8a9ab0);background:rgba(148,163,184,.08);cursor:pointer;">
-            <div class="kpi-val" id="prev-kpi-pend-val" style="color:var(--text3,#8a9ab0);">—</div>
-            <div class="kpi-lbl">Sem Registro</div>
+          <div style="border:1px solid var(--border);border-radius:12px;padding:8px 10px;background:var(--bg2);min-width:0;">
+            <div style="font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text2);margin-bottom:6px;">Preventiva C</div>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+              <div class="kpi-card" id="prev-kpi-C-venc" onclick="window.toggleFiltroPrev('venc','C')" style="border-color:#ef4444;background:rgba(239,68,68,.08);cursor:pointer;padding:6px 8px;min-width:0;">
+                <div class="kpi-val" id="prev-kpi-C-venc-val" style="color:#ef4444;font-size:22px;line-height:1.1;">—</div>
+                <div class="kpi-lbl" style="font-size:9px;">Vencidas</div>
+              </div>
+              <div class="kpi-card" id="prev-kpi-C-warn" onclick="window.toggleFiltroPrev('warn','C')" style="border-color:var(--warn,#f59e0b);background:rgba(245,158,11,.08);cursor:pointer;padding:6px 8px;min-width:0;">
+                <div class="kpi-val" id="prev-kpi-C-warn-val" style="color:var(--warn,#f59e0b);font-size:22px;line-height:1.1;">—</div>
+                <div class="kpi-lbl" style="font-size:9px;">A Vencer (&lt;10d)</div>
+              </div>
+              <div class="kpi-card" id="prev-kpi-C-ok" onclick="window.toggleFiltroPrev('ok','C')" style="border-color:var(--ok,#22c55e);background:rgba(34,197,94,.08);cursor:pointer;padding:6px 8px;min-width:0;">
+                <div class="kpi-val" id="prev-kpi-C-ok-val" style="color:var(--ok,#22c55e);font-size:22px;line-height:1.1;">—</div>
+                <div class="kpi-lbl" style="font-size:9px;">Em Dia</div>
+              </div>
+              <div class="kpi-card" id="prev-kpi-C-pend" onclick="window.toggleFiltroPrev('pend','C')" style="border-color:var(--text3,#8a9ab0);background:rgba(148,163,184,.08);cursor:pointer;padding:6px 8px;min-width:0;">
+                <div class="kpi-val" id="prev-kpi-C-pend-val" style="color:var(--text3,#8a9ab0);font-size:22px;line-height:1.1;">—</div>
+                <div class="kpi-lbl" style="font-size:9px;">Sem Registro</div>
+              </div>
+            </div>
           </div>
         </div>
         <!-- Barra: filtros cascata 3 níveis + atualizar -->
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;">
           <div style="display:flex;flex-direction:column;gap:6px;flex:1;">
+            <!-- Preventiva A / C -->
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;min-width:60px;">Prevent.</span>
+              <div id="prev-pills-letra" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+            </div>
             <!-- Nível 1: Frota / Terceiro -->
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span style="font-size:10px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;min-width:60px;">Frota</span>
@@ -1458,7 +1489,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
             <!-- Filtro de status ativo (venc/warn/ok/pend) -->
             <span id="prev-filtro-label" style="font-size:11px;color:var(--blue);font-weight:600;display:none;align-items:center;gap:4px;">
               Status: <span id="prev-filtro-nome" style="text-decoration:underline;"></span>
-              <button onclick="window.toggleFiltroPrev(window._prevFiltroAtivo)" style="background:none;border:none;color:var(--blue);cursor:pointer;font-size:13px;font-weight:700;padding:0;line-height:1;" title="Remover filtro">x</button>
+              <button onclick="window.limparFiltroStatusPrev()" style="background:none;border:none;color:var(--blue);cursor:pointer;font-size:13px;font-weight:700;padding:0;line-height:1;" title="Remover filtro">x</button>
             </span>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
@@ -8488,6 +8519,41 @@ let _prevFiltroAtivo     = null;   // status: venc|warn|ok|pend
 let _prevFiltroForca     = 'todos'; // nível 1: todos|FROTA|TERCEIRO
 let _prevFiltroCateg     = 'todos'; // nível 2: todos|BITRUCK|CAVALO|CARRETA
 let _prevFiltroTipo      = 'todos'; // nível 3: todos|6X2|6X4|8X2|8X4|...
+let _prevFiltroLetra     = 'todos'; // preventiva: todos|A|C
+let _prevLetraKpi        = null;    // letra do card de KPI clicado (A|C) — para destacar
+
+// Painel de Preventivas considera apenas a operação de Poços de Caldas
+function _prevEhPocos(v) { return (v.operacao || 'POÇOS DE CALDAS') === 'POÇOS DE CALDAS'; }
+
+// Identifica se o serviço é Preventiva A ou C pelo nome ('' se nenhuma)
+function _prevLetraSrv(srv) {
+  var n = (srv.nome || '').toUpperCase();
+  var m = n.match(/\(\s*([AC])\s*\)/) || n.match(/PREVENTIVA\s+([AC])\b/);
+  return m ? m[1] : '';
+}
+
+function _prevKpiVazio() {
+  return { A:{venc:0,warn:0,ok:0,pend:0}, C:{venc:0,warn:0,ok:0,pend:0} };
+}
+function _prevSetKpis(k) {
+  ['A','C'].forEach(function(L) {
+    ['venc','warn','ok','pend'].forEach(function(st) {
+      var el = document.getElementById('prev-kpi-'+L+'-'+st+'-val');
+      if (el) el.textContent = k[L][st];
+    });
+  });
+  _prevMarcarKpiAtivo();
+}
+function _prevMarcarKpiAtivo() {
+  ['A','C'].forEach(function(L) {
+    ['venc','warn','ok','pend'].forEach(function(st) {
+      var card = document.getElementById('prev-kpi-'+L+'-'+st);
+      if (!card) return;
+      var ativo = _prevFiltroAtivo === st && _prevLetraKpi === L;
+      card.style.boxShadow = ativo ? '0 0 0 2px var(--blue)' : 'none';
+    });
+  });
+}
 let _prevModalCtx        = null;
 
 // Mapeamento: tipo-específico do veículo → categoria do serviço
@@ -8582,28 +8648,23 @@ function _prevCalcStatus(placa, srv) {
 
 function _prevAtualizarKPIs() {
   if (!_prevServicos || !TODOS.length) return;
-  var venc=0, warn=0, ok=0, pend=0;
+  var k = _prevKpiVazio();
   TODOS.forEach(function(v) {
-    if (v.ativo === false) return;
+    if (v.ativo === false || !_prevEhPocos(v)) return;
     var isFrota = (typeof FROTA !== 'undefined') && FROTA.some(function(f){ return f.placa === v.placa; });
     var forca  = isFrota ? 'FROTA' : 'TERCEIRO';
     var categ  = _prevTipoToCateg(v.tipo);
     _prevServicos.forEach(function(srv) {
+      var L = _prevLetraSrv(srv);
+      if (!L) return;
       var forcas = srv.forcaTrabalho || [];
       var tipos  = srv.tiposVeiculo  || [];
       if (forcas.length > 0 && forcas.indexOf(forca) < 0) return;
       if (tipos.length  > 0 && tipos.indexOf(categ) < 0) return;
-      var c = _prevCalcStatus(v.placa, srv);
-      if      (c.status==='venc') venc++;
-      else if (c.status==='warn') warn++;
-      else if (c.status==='ok')   ok++;
-      else                        pend++;
+      k[L][_prevCalcStatus(v.placa, srv).status]++;
     });
   });
-  document.getElementById('prev-kpi-venc-val').textContent = venc;
-  document.getElementById('prev-kpi-warn-val').textContent = warn;
-  document.getElementById('prev-kpi-ok-val').textContent   = ok;
-  document.getElementById('prev-kpi-pend-val').textContent = pend;
+  _prevSetKpis(k);
 }
 
 // ── Sistema de filtros em 3 níveis ──
@@ -8623,6 +8684,16 @@ function _prevMkPill(label, val, container, getFiltroFn, setFiltroFn) {
 }
 
 function _prevPopularFiltros() {
+  // Preventiva A / C
+  var dl = document.getElementById('prev-pills-letra');
+  if (dl) {
+    dl.innerHTML = '';
+    [['Todas','todos'],['Preventiva A','A'],['Preventiva C','C']].forEach(function(p) {
+      _prevMkPill(p[0], p[1], dl,
+        function(){ return _prevFiltroLetra; },
+        function(v){ _prevFiltroLetra=v; });
+    });
+  }
   // Nível 1 — Frota vs Terceiro
   var df = document.getElementById('prev-pills-forca');
   if (df) {
@@ -8658,7 +8729,7 @@ function _prevCategsDisponiveis() {
   var todos = (typeof TODOS !== 'undefined') ? TODOS : [];
   var categs = [];
   todos.forEach(function(v) {
-    if (v.ativo === false) return;
+    if (v.ativo === false || !_prevEhPocos(v)) return;
     if (_prevFiltroForca !== 'todos') {
       var isFrota = (typeof FROTA !== 'undefined') && FROTA.some(function(f){ return f.placa === v.placa; });
       var forca   = isFrota ? 'FROTA' : 'TERCEIRO';
@@ -8678,7 +8749,7 @@ function _prevPopularPillsTipo() {
   var todos = (typeof TODOS !== 'undefined') ? TODOS : [];
   var tipos = [];
   todos.forEach(function(v) {
-    if (v.ativo === false) return;
+    if (v.ativo === false || !_prevEhPocos(v)) return;
     if (_prevFiltroForca !== 'todos') {
       var isFrota = (typeof FROTA !== 'undefined') && FROTA.some(function(f){ return f.placa === v.placa; });
       var forca   = isFrota ? 'FROTA' : 'TERCEIRO';
@@ -8706,6 +8777,7 @@ function _prevPopularPillsTipo() {
 
 function _prevAtualizarPills() {
   var sels = [
+    { sel:'#prev-pills-letra button', getFn:function(){ return _prevFiltroLetra; } },
     { sel:'#prev-pills-forca button', getFn:function(){ return _prevFiltroForca; } },
     { sel:'#prev-pills-categ button', getFn:function(){ return _prevFiltroCateg; } },
     { sel:'#prev-pills-tipo button',  getFn:function(){ return _prevFiltroTipo; } }
@@ -8721,17 +8793,40 @@ function _prevAtualizarPills() {
   });
 }
 
-function toggleFiltroPrev(tipo) {
-  _prevFiltroAtivo = (_prevFiltroAtivo === tipo) ? null : tipo;
+function _prevAtualizarLabelStatus() {
   var nomes = { venc:'Vencidas', warn:'A Vencer', ok:'Em Dia', pend:'Sem Registro' };
   var lbl  = document.getElementById('prev-filtro-label');
   var nome = document.getElementById('prev-filtro-nome');
+  if (!lbl || !nome) return;
   if (_prevFiltroAtivo) {
     lbl.style.display = 'flex';
-    nome.textContent  = nomes[_prevFiltroAtivo] || _prevFiltroAtivo;
+    nome.textContent  = (nomes[_prevFiltroAtivo] || _prevFiltroAtivo)
+      + (_prevLetraKpi ? ' · Preventiva ' + _prevLetraKpi : '');
   } else {
     lbl.style.display = 'none';
   }
+}
+
+// tipo = status (venc|warn|ok|pend); letra (opcional) = 'A'|'C' → também filtra a preventiva
+function toggleFiltroPrev(tipo, letra) {
+  var mesmo = (_prevFiltroAtivo === tipo) && ((letra || null) === _prevLetraKpi || !letra);
+  if (mesmo) {
+    _prevFiltroAtivo = null;
+    _prevLetraKpi = null;
+  } else {
+    _prevFiltroAtivo = tipo;
+    _prevLetraKpi = letra || null;
+    if (letra) _prevFiltroLetra = letra;
+  }
+  _prevAtualizarLabelStatus();
+  _prevAtualizarPills();
+  _prevRenderCorpo();
+}
+
+function limparFiltroStatusPrev() {
+  _prevFiltroAtivo = null;
+  _prevLetraKpi = null;
+  _prevAtualizarLabelStatus();
   _prevRenderCorpo();
 }
 
@@ -8758,7 +8853,6 @@ function _prevRenderCorpo() {
   }
 
   const todos = (typeof TODOS !== 'undefined') ? TODOS : [];
-  const _filtroOpPrev = document.getElementById('filtro-operacao')?.value || '';
 
   // Agrupar veículos por (categ, tipoEspecífico, forca)
   var categOrdem = ['BITRUCK','CAVALO','CARRETA'];
@@ -8766,7 +8860,7 @@ function _prevRenderCorpo() {
 
   todos.forEach(function(v) {
     if (v.ativo === false) return;
-    if (_filtroOpPrev && (v.operacao || 'POÇOS DE CALDAS') !== _filtroOpPrev) return;
+    if (!_prevEhPocos(v)) return; // Preventivas: somente operação de Poços
     var tipoEsp = (v.tipo||'').toUpperCase();
     var categ   = _prevTipoToCateg(tipoEsp);
     var isFrota = (typeof FROTA !== 'undefined') && FROTA.some(function(f){ return f.placa === v.placa; });
@@ -8778,7 +8872,7 @@ function _prevRenderCorpo() {
     if (categOrdem.indexOf(categ) < 0) categOrdem.push(categ);
   });
 
-  var kv=0, kw=0, ko=0, kp=0;
+  var kpis = _prevKpiVazio();
   var html = '';
 
   categOrdem.forEach(function(categ) {
@@ -8800,7 +8894,21 @@ function _prevRenderCorpo() {
         if (!veics.length) return;
 
         // Serviços que se aplicam a esta categoria e força
-        var srvs = _prevSrvsParaTipo(categ, forca);
+        var srvsAll = _prevSrvsParaTipo(categ, forca);
+        if (!srvsAll.length) return;
+
+        // KPIs: contam A e C de todos os veículos do grupo (independe do filtro A/C e de status)
+        veics.forEach(function(v) {
+          srvsAll.forEach(function(srv) {
+            var L = _prevLetraSrv(srv);
+            if (L) kpis[L][_prevCalcStatus(v.placa, srv).status]++;
+          });
+        });
+
+        // Colunas exibidas: filtro Preventiva A / C
+        var srvs = srvsAll.filter(function(s) {
+          return _prevFiltroLetra === 'todos' || _prevLetraSrv(s) === _prevFiltroLetra;
+        });
         if (!srvs.length) return;
 
         var gc = '190px repeat(' + srvs.length + ',1fr) 80px';
@@ -8821,10 +8929,8 @@ function _prevRenderCorpo() {
           var statusCells = srvs.map(function(srv){ return _prevCalcStatus(placa, srv).status; });
 
           statusCells.forEach(function(st) {
-            if      (st==='venc') { kv++; nvenc++; }
-            else if (st==='warn') { kw++; nwarn++; }
-            else if (st==='pend') { kp++; }
-            else                  { ko++; }
+            if      (st==='venc') nvenc++;
+            else if (st==='warn') nwarn++;
           });
 
           if (_prevFiltroAtivo && statusCells.indexOf(_prevFiltroAtivo) < 0) return;
@@ -8931,10 +9037,7 @@ function _prevRenderCorpo() {
     }); // fim forEach tipoEsp
   }); // fim forEach categ
 
-  document.getElementById('prev-kpi-venc-val').textContent = kv;
-  document.getElementById('prev-kpi-warn-val').textContent = kw;
-  document.getElementById('prev-kpi-ok-val').textContent   = ko;
-  document.getElementById('prev-kpi-pend-val').textContent = kp;
+  _prevSetKpis(kpis);
 
   corpo.innerHTML = html || '<div style="padding:40px;text-align:center;color:var(--text3);">Nenhum resultado para o filtro selecionado.</div>';
 }
@@ -9240,6 +9343,7 @@ async function excluirRegistroPrev(docId) {
 
 window.carregarQuadroPreventivas = carregarQuadroPreventivas;
 window.toggleFiltroPrev          = toggleFiltroPrev;
+window.limparFiltroStatusPrev    = limparFiltroStatusPrev;
 // Expor estado de filtro para o botão ✕ no HTML
 Object.defineProperty(window, '_prevFiltroAtivo', {
   get: function(){ return _prevFiltroAtivo; },
