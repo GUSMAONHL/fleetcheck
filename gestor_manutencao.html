@@ -7716,8 +7716,8 @@ function _revAtrasoHtml(placa, srv, c) {
   const esc = function(t){ return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); };
   const onc = 'event.stopPropagation();window.abrirModalAtraso(\'' + pl + '\',\'' + sid + '\',\'' + sn + '\')';
   if (!a) {
-    if (c.status !== 'venc') return '';
-    return '<div style="margin-top:6px;"><button onclick="' + onc + '" style="font-size:9px;font-weight:700;background:#fff;border:1px solid rgba(0,0,0,.25);color:#b91c1c;border-radius:4px;padding:2px 8px;cursor:pointer;">📝 Justificar atraso</button></div>';
+    const venc = c.status === 'venc';
+    return '<div style="margin-top:6px;"><button onclick="' + onc + '" style="font-size:9px;font-weight:700;background:#fff;border:1px solid rgba(0,0,0,.25);color:' + (venc ? '#b91c1c' : '#92400e') + ';border-radius:4px;padding:2px 8px;cursor:pointer;">' + (venc ? '📝 Justificar atraso' : '📅 Programar OS') + '</button></div>';
   }
   let h = '<div style="margin-top:6px;display:flex;flex-direction:column;gap:3px;align-items:center;">';
   if (a.osProg) h += '<span style="background:#4338ca;color:#fff;border-radius:4px;padding:2px 8px;font-size:10px;font-weight:700;">OS PROG. ' + esc(a.osProg) + (a.dataProg ? ' · ' + a.dataProg.split('-').reverse().slice(0,2).join('/') : '') + '</span>';
@@ -8533,7 +8533,7 @@ function exportarRevisoesPDF() {
       // Respeitar filtro ativo
       if (_revFiltroAtivo && statusCells.map(function(c){return c.status;}).indexOf(_revFiltroAtivo) < 0) return;
 
-      const tds = statusCells.map(function(c){
+      const tds = statusCells.map(function(c, si){
         const bg  = bgSt[c.status]  || '#f9fafb';
         const clr = clrSt[c.status] || '#334155';
         let cont = '';
@@ -8554,6 +8554,13 @@ function exportarRevisoesPDF() {
             cont += '<div style="font-size:8px;font-weight:700;color:'+clr+';background:rgba(0,0,0,.1);border-radius:3px;padding:1px 4px;display:inline-block;margin-top:2px;">'+c.os+'</div>';
           } else {
             cont += '<div style="font-size:8px;font-weight:700;color:#b91c1c;margin-top:2px;">Sem OS</div>';
+          }
+          const _ra = (c.status === 'venc' || c.status === 'warn') ? _revAtrasoValido(placa, srvs[si], c) : null;
+          if (_ra) {
+            const _e = function(t){ return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;'); };
+            if (_ra.osProg) cont += '<div style="font-size:8px;font-weight:700;color:#fff;background:#4338ca;border-radius:3px;padding:1px 4px;display:inline-block;margin-top:3px;">OS PROG. '+_e(_ra.osProg)+(_ra.dataProg ? ' · '+_ra.dataProg.split('-').reverse().slice(0,2).join('/') : '')+'</div>';
+            const _tx = (_ra.motivo || '') + (_ra.motivo && _ra.justificativa ? ': ' : '') + (_ra.justificativa || '');
+            if (_tx) cont += '<div style="font-size:7px;font-style:italic;color:'+clr+';margin-top:2px;line-height:1.2;">'+_e(_tx.length > 110 ? _tx.slice(0,107)+'…' : _tx)+'</div>';
           }
         }
         return '<td style="background:'+bg+';color:'+clr+';padding:4px 5px;border:1px solid #e2e8f0;text-align:center;vertical-align:middle;">'+cont+'</td>';
