@@ -7692,7 +7692,7 @@ async function salvarOsModal() {
 // ══ REVISÕES: JUSTIFICATIVA DE ATRASO + OS PROGRAMADA ══
 let _revAtraso = {};   // key placa::servicoId → { motivo, justificativa, osProg, dataProg, kmBase }
 let _raCtx = { placa:'', servicoId:'', srvNome:'', kmBase:0 };
-const _RA_MOTIVOS = ['Veículo em operação / sem janela para parar','Aguardando peças','Aguardando vaga na oficina','Veículo parado / em manutenção corretiva','Aguardando aprovação / liberação ALCOA','Falta de mecânico / equipe','Outro'];
+const _RA_MOTIVOS = ['Veículo em operação / sem janela para parar','Aguardando peças','Aguardando compra do KIT de óleo','Aguardando vaga na oficina','Veículo parado / em manutenção corretiva','Aguardando aprovação / liberação ALCOA','Falta de mecânico / equipe','Outro'];
 
 async function _revCarregarAtraso() {
   _revAtraso = {};
