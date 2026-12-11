@@ -8175,6 +8175,8 @@ function _doRenderRevisoes() {
   const kpiBreak = {
     venc: {}, warn: {}, ok: {}, pend: {}
   };
+  // Vencidas / a vencer separadas por tipo de veículo, com quantas já têm OS programada
+  const kpiTipo = { venc: {}, warn: {} };
   function _catSrv(nome) {
     const n = (nome||'').toUpperCase();
     if (n.indexOf('REVIS') >= 0) return 'REVISÃO';
@@ -8243,10 +8245,16 @@ function _doRenderRevisoes() {
       let nvenc=0, nwarn=0;
 
       // Pré-calcular status de todas as células para o filtro
-      const statusCells = srvs.map(function(srv){ return calcStatus(placa, srv).status; });
+      const cellsC = srvs.map(function(srv){ return calcStatus(placa, srv); });
+      const statusCells = cellsC.map(function(c){ return c.status; });
       // Contar KPIs globais independente do filtro, com breakdown por categoria
       statusCells.forEach(function(st, si){
         const cat = _catSrv(srvs[si] ? srvs[si].nome : '');
+        if (st === 'venc' || st === 'warn') {
+          const _a = _revAtrasoValido(placa, srvs[si], cellsC[si]);
+          const _t = kpiTipo[st][tipo] = kpiTipo[st][tipo] || { n:0, p:0 };
+          _t.n++; if (_a && _a.osProg) _t.p++;
+        }
         if      (st==='venc') { kv++; nvenc++; kpiBreak.venc[cat] = (kpiBreak.venc[cat]||0)+1; }
         else if (st==='warn') { kw++; nwarn++; kpiBreak.warn[cat] = (kpiBreak.warn[cat]||0)+1; }
         else if (st==='pend') { kp++;          kpiBreak.pend[cat] = (kpiBreak.pend[cat]||0)+1; }
@@ -8398,6 +8406,37 @@ function _doRenderRevisoes() {
   _setKpiBreak('rev-kpi-warn', kpiBreak.warn, '#f59e0b');
   _setKpiBreak('rev-kpi-ok',   kpiBreak.ok,   '#22c55e');
   _setKpiBreak('rev-kpi-pend', kpiBreak.pend, '#8a9ab0');
+
+  // Bloco "programadas × por tipo de veículo" nos cards Vencidas e A vencer
+  function _setKpiTipo(cardId, dados, cor) {
+    const card = document.getElementById(cardId);
+    if (!card) return;
+    let bd = card.querySelector('.kpi-tipo');
+    if (!bd) {
+      bd = document.createElement('div');
+      bd.className = 'kpi-tipo';
+      const ref = card.querySelector('.kpi-break');
+      if (ref) card.insertBefore(bd, ref); else card.appendChild(bd);
+    }
+    const tipos = ['BITRUCK','CAVALO','CARRETA'].filter(function(t){ return dados[t] && dados[t].n; });
+    if (!tipos.length) { bd.innerHTML = ''; return; }
+    let tn = 0, tp = 0;
+    tipos.forEach(function(t){ tn += dados[t].n; tp += dados[t].p; });
+    bd.innerHTML = '<div style="margin-top:7px;border-top:1px solid rgba(255,255,255,.12);padding-top:6px;display:flex;flex-direction:column;gap:3px;">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:2px;">'
+      +   '<span style="font-size:10px;font-weight:800;color:#6366f1;">📅 ' + tp + ' já programada' + (tp === 1 ? '' : 's') + '</span>'
+      +   '<span style="font-size:10px;font-weight:700;color:' + cor + ';">' + (tn - tp) + ' sem programação</span></div>'
+      + tipos.map(function(t){
+          const d = dados[t];
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
+            + '<span style="font-size:10px;font-weight:700;color:' + cor + ';text-transform:uppercase;letter-spacing:.4px;">' + t + '</span>'
+            + '<span style="font-size:11px;font-weight:800;color:' + cor + ';">' + d.n
+            + ' <span style="font-size:10px;font-weight:700;color:#6366f1;">(' + d.p + ' prog.)</span></span></div>';
+        }).join('')
+      + '</div>';
+  }
+  _setKpiTipo('rev-kpi-venc', kpiTipo.venc, '#ef4444');
+  _setKpiTipo('rev-kpi-warn', kpiTipo.warn, '#f59e0b');
 
   corpo.innerHTML = html || '<div style="padding:2rem;text-align:center;color:var(--text3);">Nenhum serviço de controle por KM encontrado.</div>';
 }
