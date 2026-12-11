@@ -1392,7 +1392,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
           <div style="display:flex;align-items:center;gap:10px;">
             <span id="rev-filtro-label" style="font-size:11px;color:var(--blue);font-weight:600;display:none;align-items:center;gap:4px;">
               Filtro: <span id="rev-filtro-nome" style="text-decoration:underline;"></span>
-              <button onclick="window.toggleFiltroRevisao(window._revFiltroAtivo)" style="background:none;border:none;color:var(--blue);cursor:pointer;font-size:13px;font-weight:700;padding:0;line-height:1;" title="Remover filtro">✕</button>
+              <button onclick="window._revLimparFiltros()" style="background:none;border:none;color:var(--blue);cursor:pointer;font-size:13px;font-weight:700;padding:0;line-height:1;" title="Remover filtro">✕</button>
             </span>
             <button onclick="window.exportarRevisoesPDF()" style="display:flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);font-size:12px;font-weight:600;color:var(--text2);cursor:pointer;transition:all .15s;"
               onmouseover="this.style.background='#ef4444';this.style.color='#fff';this.style.borderColor='#ef4444'"
@@ -7937,35 +7937,41 @@ function _revToggleSort(tipo, colIdx) {
 }
 window._revToggleSort = _revToggleSort;
 
-function toggleFiltroRevisao(status) {
-  _revFiltroAtivo = (_revFiltroAtivo === status) ? null : status;
-  window._revFiltroAtivo = _revFiltroAtivo; // expor para o botão ✕ inline
-  // Atualizar visual dos cards KPI
+let _revFiltroTipo = null; // null | 'BITRUCK' | 'CAVALO' | 'CARRETA'
+function _revSyncFiltroUI() {
+  window._revFiltroAtivo = _revFiltroAtivo;
   ['venc','warn','ok','pend'].forEach(function(s) {
     const card = document.getElementById('rev-kpi-' + s);
     if (!card) return;
-    if (_revFiltroAtivo === s) {
-      card.style.boxShadow = '0 0 0 3px var(--blue)';
-      card.style.transform = 'scale(1.04)';
-    } else {
-      card.style.boxShadow = '';
-      card.style.transform = '';
-    }
+    if (_revFiltroAtivo === s) { card.style.boxShadow = '0 0 0 3px var(--blue)'; card.style.transform = 'scale(1.04)'; }
+    else { card.style.boxShadow = ''; card.style.transform = ''; }
   });
-  // Atualizar label do filtro ativo
   const lbl = document.getElementById('rev-filtro-label');
   const nome = document.getElementById('rev-filtro-nome');
   if (lbl && nome) {
-    if (_revFiltroAtivo) {
-      const nomes = { venc:'Vencidas', warn:'A Vencer', ok:'Em Dia', pend:'Sem Registro' };
-      nome.textContent = nomes[_revFiltroAtivo] || _revFiltroAtivo;
-      lbl.style.display = 'flex';
-    } else {
-      lbl.style.display = 'none';
-    }
+    const nomes = { venc:'Vencidas', warn:'A Vencer', ok:'Em Dia', pend:'Sem Registro' };
+    const partes = [];
+    if (_revFiltroAtivo) partes.push(nomes[_revFiltroAtivo] || _revFiltroAtivo);
+    if (_revFiltroTipo) partes.push(_revFiltroTipo);
+    nome.textContent = partes.join(' · ');
+    lbl.style.display = partes.length ? 'flex' : 'none';
   }
+}
+function toggleFiltroRevisao(status) {
+  _revFiltroAtivo = (_revFiltroAtivo === status) ? null : status;
+  _revSyncFiltroUI();
   _doRenderRevisoes();
 }
+// Clique numa linha de tipo de veículo dentro de um KPI: filtra o painel por status + tipo (clicar de novo tira só o tipo)
+function _revFiltrarTipo(status, tipo) {
+  if (_revFiltroTipo === tipo && _revFiltroAtivo === status) { _revFiltroTipo = null; }
+  else { _revFiltroAtivo = status; _revFiltroTipo = tipo; }
+  _revSyncFiltroUI();
+  _doRenderRevisoes();
+}
+function _revLimparFiltros() { _revFiltroAtivo = null; _revFiltroTipo = null; _revSyncFiltroUI(); _doRenderRevisoes(); }
+window._revFiltrarTipo = _revFiltrarTipo;
+window._revLimparFiltros = _revLimparFiltros;
 window.toggleFiltroRevisao = toggleFiltroRevisao;
 
 async function carregarQuadroRevisoes() {
@@ -8358,7 +8364,7 @@ function _doRenderRevisoes() {
         + '</div>';
     });
 
-    html += '<div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:16px;">'
+    html += (_revFiltroTipo && _revFiltroTipo !== tipo) ? '' : '<div style="border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:16px;">'
       + '<div style="display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--bg3);border-bottom:1px solid var(--border);">'
       + '<span style="font-family:\'Barlow Condensed\',sans-serif;font-size:14px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;">'+tipo+'</span>'
       + '<span style="font-size:11px;color:var(--text3);">'+veics.length+' veículo'+(veics.length!==1?'s':'')+' · '+srvs.length+' serviço'+(srvs.length!==1?'s':'')+'</span>'
@@ -8383,8 +8389,8 @@ function _doRenderRevisoes() {
     return '<div style="margin-top:7px;display:flex;flex-direction:column;gap:3px;border-top:1px solid rgba(255,255,255,.12);padding-top:6px;">'
       + cats.map(function(cat){
           return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
-            + '<span style="font-size:9px;font-weight:600;color:'+cor+';opacity:.75;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;">'+cat+'</span>'
-            + '<span style="font-size:10px;font-weight:800;color:'+cor+';">'+breakObj[cat]+'</span>'
+            + '<span style="font-size:12px;font-weight:600;color:'+cor+';opacity:.8;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;">'+cat+'</span>'
+            + '<span style="font-size:14px;font-weight:800;color:'+cor+';">'+breakObj[cat]+'</span>'
             + '</div>';
         }).join('')
       + '</div>';
@@ -8422,16 +8428,20 @@ function _doRenderRevisoes() {
     if (!tipos.length) { bd.innerHTML = ''; return; }
     let tn = 0, tp = 0;
     tipos.forEach(function(t){ tn += dados[t].n; tp += dados[t].p; });
-    bd.innerHTML = '<div style="margin-top:7px;border-top:1px solid rgba(255,255,255,.12);padding-top:6px;display:flex;flex-direction:column;gap:3px;">'
-      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:2px;">'
-      +   '<span style="font-size:10px;font-weight:800;color:#6366f1;">📅 ' + tp + ' já programada' + (tp === 1 ? '' : 's') + '</span>'
-      +   '<span style="font-size:10px;font-weight:700;color:' + cor + ';">' + (tn - tp) + ' sem programação</span></div>'
+    const stKey = cardId === 'rev-kpi-venc' ? 'venc' : 'warn';
+    bd.innerHTML = '<div style="margin-top:8px;border-top:1px solid rgba(255,255,255,.12);padding-top:7px;display:flex;flex-direction:column;gap:4px;">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px;flex-wrap:wrap;">'
+      +   '<span style="font-size:13px;font-weight:800;color:#6366f1;">📅 ' + tp + ' já programada' + (tp === 1 ? '' : 's') + '</span>'
+      +   '<span style="font-size:12px;font-weight:700;color:' + cor + ';">' + (tn - tp) + ' sem programação</span></div>'
       + tipos.map(function(t){
           const d = dados[t];
-          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">'
-            + '<span style="font-size:10px;font-weight:700;color:' + cor + ';text-transform:uppercase;letter-spacing:.4px;">' + t + '</span>'
-            + '<span style="font-size:11px;font-weight:800;color:' + cor + ';">' + d.n
-            + ' <span style="font-size:10px;font-weight:700;color:#6366f1;">(' + d.p + ' prog.)</span></span></div>';
+          const sel = (_revFiltroTipo === t && _revFiltroAtivo === stKey);
+          return '<div onclick="event.stopPropagation();window._revFiltrarTipo(\'' + stKey + '\',\'' + t + '\')" title="Filtrar o painel: ' + t + '" '
+            + 'style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:3px 6px;margin:0 -6px;border-radius:6px;cursor:pointer;' + (sel ? 'background:rgba(0,0,0,.12);box-shadow:inset 0 0 0 2px ' + cor + ';' : '') + '" '
+            + 'onmouseover="this.style.background=\'rgba(0,0,0,.08)\'" onmouseout="this.style.background=\'' + (sel ? 'rgba(0,0,0,.12)' : '') + '\'">'
+            + '<span style="font-size:13px;font-weight:800;color:' + cor + ';text-transform:uppercase;letter-spacing:.4px;">' + t + '</span>'
+            + '<span style="font-size:15px;font-weight:800;color:' + cor + ';">' + d.n
+            + ' <span style="font-size:12px;font-weight:700;color:#6366f1;">(' + d.p + ' prog.)</span></span></div>';
         }).join('')
       + '</div>';
   }
@@ -8683,6 +8693,7 @@ function exportarRevisoesPDF() {
   tiposOrdem.forEach(function(tipo) {
     const veics = veiculosPorTipo[tipo] || [];
     if (!veics.length) return;
+    if (_revFiltroTipo && _revFiltroTipo !== tipo) return;
     const srvs = _revSrvParaTipo(tipo);   // ← função global
     if (!srvs.length) return;
 
