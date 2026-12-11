@@ -7689,6 +7689,102 @@ async function salvarOsModal() {
   btn.textContent = 'Salvar OS'; btn.disabled = false;
 }
 
+// ══ REVISÕES: JUSTIFICATIVA DE ATRASO + OS PROGRAMADA ══
+let _revAtraso = {};   // key placa::servicoId → { motivo, justificativa, osProg, dataProg, kmBase }
+let _raCtx = { placa:'', servicoId:'', srvNome:'', kmBase:0 };
+const _RA_MOTIVOS = ['Veículo em operação / sem janela para parar','Aguardando peças','Aguardando vaga na oficina','Veículo parado / em manutenção corretiva','Aguardando aprovação / liberação ALCOA','Falta de mecânico / equipe','Outro'];
+
+async function _revCarregarAtraso() {
+  _revAtraso = {};
+  try {
+    const snap = await getDocs(collection(db, 'revisoes_atraso'));
+    snap.forEach(function(d) {
+      const x = d.data();
+      if (x.placa && x.servicoId) _revAtraso[x.placa + '::' + x.servicoId] = x;
+    });
+  } catch(e) { console.warn('[Revisões] não foi possível ler revisoes_atraso:', e); }
+}
+// A justificativa só vale para o ciclo em que foi feita: se houver nova revisão registrada (KM último mudou), ela expira.
+function _revAtrasoValido(placa, srv, c) {
+  const a = _revAtraso[placa + '::' + srv.id];
+  return (a && Number(a.kmBase) === Number(c.kmUltimo)) ? a : null;
+}
+function _revAtrasoHtml(placa, srv, c) {
+  if (c.status !== 'venc' && c.status !== 'warn') return '';
+  const a = _revAtrasoValido(placa, srv, c);
+  const pl = placa.replace(/'/g,'&#39;'), sid = String(srv.id).replace(/'/g,'&#39;'), sn = (srv.nome||'').replace(/'/g,'&#39;');
+  const esc = function(t){ return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); };
+  const onc = 'event.stopPropagation();window.abrirModalAtraso(\'' + pl + '\',\'' + sid + '\',\'' + sn + '\')';
+  if (!a) {
+    if (c.status !== 'venc') return '';
+    return '<div style="margin-top:6px;"><button onclick="' + onc + '" style="font-size:9px;font-weight:700;background:#fff;border:1px solid rgba(0,0,0,.25);color:#b91c1c;border-radius:4px;padding:2px 8px;cursor:pointer;">📝 Justificar atraso</button></div>';
+  }
+  let h = '<div style="margin-top:6px;display:flex;flex-direction:column;gap:3px;align-items:center;">';
+  if (a.osProg) h += '<span style="background:#4338ca;color:#fff;border-radius:4px;padding:2px 8px;font-size:10px;font-weight:700;">OS PROG. ' + esc(a.osProg) + (a.dataProg ? ' · ' + a.dataProg.split('-').reverse().slice(0,2).join('/') : '') + '</span>';
+  const txt = a.justificativa || a.motivo || '';
+  if (txt) h += '<span title="' + esc((a.motivo ? a.motivo + ' — ' : '') + (a.justificativa||'')) + '" style="font-size:10px;color:#000;opacity:.8;font-style:italic;line-height:1.25;max-width:100%;display:block;">💬 ' + esc(txt.length > 70 ? txt.slice(0,67) + '…' : txt) + '</span>';
+  h += '<button onclick="' + onc + '" style="font-size:9px;font-weight:700;background:rgba(0,0,0,.15);border:1px solid rgba(0,0,0,.25);color:#000;border-radius:4px;padding:1px 7px;cursor:pointer;">✏ Editar</button></div>';
+  return h;
+}
+
+function abrirModalAtraso(placa, servicoId, srvNome) {
+  const srv = _revServicos.find(function(s){ return s.id === servicoId; });
+  if (!srv) return;
+  const c = _revCalcStatus(placa, srv);
+  _raCtx = { placa, servicoId, srvNome, kmBase: c.kmUltimo || 0 };
+  const a = _revAtrasoValido(placa, srv, c) || {};
+  document.getElementById('ra-subtitulo').textContent = placa + ' · ' + srvNome;
+  document.getElementById('ra-situacao').innerHTML = c.faltam !== null
+    ? (c.faltam < 0 ? '<b style="color:#ef4444;">Atrasada ' + Math.abs(c.faltam).toLocaleString('pt-BR') + ' km</b>' : '<b style="color:#f59e0b;">Faltam ' + c.faltam.toLocaleString('pt-BR') + ' km</b>')
+      + ' · Próx. ' + c.kmProximo.toLocaleString('pt-BR') + ' km · KM atual ' + (c.kmAtual ? c.kmAtual.toLocaleString('pt-BR') : '—') + ' km'
+    : '';
+  const sel = document.getElementById('ra-motivo');
+  sel.innerHTML = '<option value="">— selecione —</option>' + _RA_MOTIVOS.map(function(m){ return '<option>' + m + '</option>'; }).join('');
+  sel.value = a.motivo || '';
+  document.getElementById('ra-justificativa').value = a.justificativa || '';
+  document.getElementById('ra-os').value = a.osProg || '';
+  document.getElementById('ra-data').value = a.dataProg || '';
+  document.getElementById('ra-erro').style.display = 'none';
+  document.getElementById('ra-remover').style.display = a.kmBase ? 'inline-block' : 'none';
+  document.getElementById('modal-atraso-ov').style.display = 'flex';
+}
+function fecharModalAtraso() { document.getElementById('modal-atraso-ov').style.display = 'none'; }
+
+async function salvarAtraso() {
+  const motivo = document.getElementById('ra-motivo').value.trim();
+  const justificativa = document.getElementById('ra-justificativa').value.trim();
+  const osProg = document.getElementById('ra-os').value.trim();
+  const dataProg = document.getElementById('ra-data').value;
+  if (!motivo && !justificativa && !osProg) {
+    document.getElementById('ra-erro').style.display = 'block';
+    return;
+  }
+  const btn = document.getElementById('ra-salvar');
+  btn.disabled = true; btn.textContent = 'Salvando…';
+  try {
+    const { placa, servicoId, srvNome, kmBase } = _raCtx;
+    const reg = { placa, servicoId, servicoNome:srvNome, motivo, justificativa, osProg, dataProg, kmBase, atualizadoEm:new Date().toISOString() };
+    await setDoc(doc(db, 'revisoes_atraso', placa + '__' + servicoId), reg);
+    _revAtraso[placa + '::' + servicoId] = reg;
+    fecharModalAtraso();
+    showToast('Justificativa salva.');
+    _doRenderRevisoes();
+  } catch(e) { alert('Erro ao salvar: ' + e.message); }
+  btn.disabled = false; btn.textContent = 'Salvar';
+}
+async function removerAtraso() {
+  if (!confirm('Remover a justificativa e a OS programada desta revisão?')) return;
+  try {
+    const { placa, servicoId } = _raCtx;
+    await deleteDoc(doc(db, 'revisoes_atraso', placa + '__' + servicoId));
+    delete _revAtraso[placa + '::' + servicoId];
+    fecharModalAtraso();
+    _doRenderRevisoes();
+  } catch(e) { alert('Erro ao remover: ' + e.message); }
+}
+window.abrirModalAtraso = abrirModalAtraso; window.fecharModalAtraso = fecharModalAtraso;
+window.salvarAtraso = salvarAtraso; window.removerAtraso = removerAtraso;
+
 window.abrirModalInformarOs = abrirModalInformarOs;
 window.fecharModalInformarOs = fecharModalInformarOs;
 window.salvarOsModal = salvarOsModal;
@@ -7867,6 +7963,7 @@ async function carregarQuadroRevisoes() {
       }
     }
 
+    await _revCarregarAtraso();
     _revCarregado = true;
     document.getElementById('rev-ultima-atualiz').textContent =
       'Atualizado: ' + new Date().toLocaleTimeString('pt-BR');
@@ -8088,7 +8185,7 @@ function _doRenderRevisoes() {
         return '<div onclick="window.abrirDetalheRevisao(\''+placa+'\',\''+srvIdEsc+'\',\''+srvNomEsc+'\')"'
           + ' style="padding:10px 8px;background:'+bg+';border-left:1px solid rgba(0,0,0,.08);text-align:center;cursor:pointer;transition:filter .15s;"'
           + ' onmouseover="this.style.filter=\'brightness(.85)\'" onmouseout="this.style.filter=\'none\'">'
-          + sitBadge + proxLine + ultLine + osBadge
+          + sitBadge + proxLine + ultLine + osBadge + _revAtrasoHtml(placa, srv, c)
           + '</div>';
       }).join('');
 
@@ -11150,6 +11247,37 @@ window._higToggleFiltro      = _higToggleFiltro;
   <!-- ══════════════════════════════════════════════════════
        MODAL — INFORMAR OS (KM + REVISÕES)
   ══════════════════════════════════════════════════════ -->
+  <!-- ══ REVISÕES: JUSTIFICAR ATRASO / OS PROGRAMADA ══ -->
+  <div id="modal-atraso-ov" style="display:none;position:fixed;inset:0;z-index:3300;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)window.fecharModalAtraso()">
+    <div style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:1.5rem;width:480px;max-width:100%;max-height:94vh;overflow:auto;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px;">
+        <div><div style="font-size:15px;font-weight:700;color:var(--text);">Justificar atraso / OS programada</div>
+        <div id="ra-subtitulo" style="font-size:12px;color:var(--text3);margin-top:2px;"></div></div>
+        <button onclick="window.fecharModalAtraso()" style="background:none;border:none;cursor:pointer;color:var(--text3);font-size:20px;line-height:1;">✕</button>
+      </div>
+      <div id="ra-situacao" style="font-size:12px;color:var(--text2);background:var(--bg3);border-radius:8px;padding:8px 12px;margin-bottom:14px;"></div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Motivo do atraso
+          <select id="ra-motivo" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);text-transform:none;letter-spacing:0;font-weight:400;"></select></label>
+        <label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Justificativa
+          <textarea id="ra-justificativa" rows="3" placeholder="Detalhe o motivo do atraso…" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);resize:vertical;font-family:inherit;text-transform:none;letter-spacing:0;font-weight:400;"></textarea></label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <label style="flex:2;min-width:150px;display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">OS programada
+            <input id="ra-os" type="text" autocomplete="off" placeholder="Nº da OS da revisão" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);text-transform:none;letter-spacing:0;font-weight:400;"></label>
+          <label style="flex:1;min-width:130px;display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Data prevista
+            <input id="ra-data" type="date" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);font-weight:400;"></label>
+        </div>
+        <span id="ra-erro" style="display:none;font-size:11px;color:#ef4444;">Informe ao menos o motivo, a justificativa ou a OS programada.</span>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:space-between;margin-top:18px;">
+        <button id="ra-remover" onclick="window.removerAtraso()" style="display:none;background:transparent;border:1px solid #ef4444;color:#ef4444;border-radius:8px;padding:9px 16px;font-size:13px;cursor:pointer;">Remover</button>
+        <span style="flex:1;"></span>
+        <button onclick="window.fecharModalAtraso()" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 20px;font-size:13px;color:var(--text2);cursor:pointer;">Cancelar</button>
+        <button id="ra-salvar" onclick="window.salvarAtraso()" style="background:var(--blue);color:#fff;border:none;border-radius:8px;padding:9px 24px;font-size:13px;font-weight:600;cursor:pointer;">Salvar</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-informar-os-ov" style="display:none;position:fixed;inset:0;z-index:3300;background:rgba(0,0,0,0.65);backdrop-filter:blur(4px);align-items:center;justify-content:center;" onclick="if(event.target===this)window.fecharModalInformarOs()">
     <div style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:1.75rem;min-width:380px;max-width:440px;width:90%;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.25rem;">
