@@ -7938,6 +7938,18 @@ function _revToggleSort(tipo, colIdx) {
 window._revToggleSort = _revToggleSort;
 
 let _revFiltroTipo = null; // null | 'BITRUCK' | 'CAVALO' | 'CARRETA'
+let _revFiltroProg = null; // null | 'prog' (já programadas) | 'sem' (sem programação) — vale com status venc/warn
+// O veículo entra no painel se alguma célula casa com status (+ programação) do filtro
+function _revVeicCasaFiltro(placa, srvs, cs) {
+  if (!_revFiltroAtivo) return true;
+  return cs.some(function(c, si) {
+    if (c.status !== _revFiltroAtivo) return false;
+    if (!_revFiltroProg) return true;
+    const a = _revAtrasoValido(placa, srvs[si], c);
+    const prog = !!(a && a.osProg);
+    return _revFiltroProg === 'prog' ? prog : !prog;
+  });
+}
 function _revSyncFiltroUI() {
   window._revFiltroAtivo = _revFiltroAtivo;
   ['venc','warn','ok','pend'].forEach(function(s) {
@@ -7952,6 +7964,7 @@ function _revSyncFiltroUI() {
     const nomes = { venc:'Vencidas', warn:'A Vencer', ok:'Em Dia', pend:'Sem Registro' };
     const partes = [];
     if (_revFiltroAtivo) partes.push(nomes[_revFiltroAtivo] || _revFiltroAtivo);
+    if (_revFiltroProg) partes.push(_revFiltroProg === 'prog' ? 'já programadas' : 'sem programação');
     if (_revFiltroTipo) partes.push(_revFiltroTipo);
     nome.textContent = partes.join(' · ');
     lbl.style.display = partes.length ? 'flex' : 'none';
@@ -7959,17 +7972,26 @@ function _revSyncFiltroUI() {
 }
 function toggleFiltroRevisao(status) {
   _revFiltroAtivo = (_revFiltroAtivo === status) ? null : status;
+  _revFiltroProg = null;
   _revSyncFiltroUI();
   _doRenderRevisoes();
 }
 // Clique numa linha de tipo de veículo dentro de um KPI: filtra o painel por status + tipo (clicar de novo tira só o tipo)
 function _revFiltrarTipo(status, tipo) {
   if (_revFiltroTipo === tipo && _revFiltroAtivo === status) { _revFiltroTipo = null; }
-  else { _revFiltroAtivo = status; _revFiltroTipo = tipo; }
+  else { if (_revFiltroAtivo !== status) _revFiltroProg = null; _revFiltroAtivo = status; _revFiltroTipo = tipo; }
   _revSyncFiltroUI();
   _doRenderRevisoes();
 }
-function _revLimparFiltros() { _revFiltroAtivo = null; _revFiltroTipo = null; _revSyncFiltroUI(); _doRenderRevisoes(); }
+// Clique em "já programadas" / "sem programação" dentro do KPI (clicar de novo tira só esse recorte)
+function _revFiltrarProg(status, qual) {
+  if (_revFiltroAtivo === status && _revFiltroProg === qual) { _revFiltroProg = null; }
+  else { _revFiltroAtivo = status; _revFiltroProg = qual; }
+  _revSyncFiltroUI();
+  _doRenderRevisoes();
+}
+window._revFiltrarProg = _revFiltrarProg;
+function _revLimparFiltros() { _revFiltroAtivo = null; _revFiltroTipo = null; _revFiltroProg = null; _revSyncFiltroUI(); _doRenderRevisoes(); }
 window._revFiltrarTipo = _revFiltrarTipo;
 window._revLimparFiltros = _revLimparFiltros;
 window.toggleFiltroRevisao = toggleFiltroRevisao;
@@ -8268,7 +8290,7 @@ function _doRenderRevisoes() {
       });
 
       // Aplicar filtro: se filtro ativo, apenas veículos que têm pelo menos uma célula com esse status
-      if (_revFiltroAtivo && statusCells.indexOf(_revFiltroAtivo) < 0) return;
+      if (!_revVeicCasaFiltro(placa, srvs, cellsC)) return;
 
       const cells = srvs.map(function(srv, si) {
         const c = calcStatus(placa, srv);
@@ -8431,8 +8453,12 @@ function _doRenderRevisoes() {
     const stKey = cardId === 'rev-kpi-venc' ? 'venc' : 'warn';
     bd.innerHTML = '<div style="margin-top:8px;border-top:1px solid rgba(255,255,255,.12);padding-top:7px;display:flex;flex-direction:column;gap:4px;">'
       + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px;flex-wrap:wrap;">'
-      +   '<span style="font-size:13px;font-weight:800;color:#6366f1;">📅 ' + tp + ' já programada' + (tp === 1 ? '' : 's') + '</span>'
-      +   '<span style="font-size:12px;font-weight:700;color:' + cor + ';">' + (tn - tp) + ' sem programação</span></div>'
+      + (function(){
+          const selP = (_revFiltroAtivo === stKey && _revFiltroProg === 'prog'), selS = (_revFiltroAtivo === stKey && _revFiltroProg === 'sem');
+          const sty = function(sel, c){ return 'padding:2px 7px;margin:0 -7px;border-radius:6px;cursor:pointer;color:' + c + ';' + (sel ? 'background:rgba(0,0,0,.12);box-shadow:inset 0 0 0 2px ' + c + ';' : ''); };
+          return '<span onclick="event.stopPropagation();window._revFiltrarProg(\'' + stKey + '\',\'prog\')" title="Filtrar: já programadas" style="font-size:13px;font-weight:800;' + sty(selP, '#6366f1') + '">📅 ' + tp + ' já programada' + (tp === 1 ? '' : 's') + '</span>'
+               + '<span onclick="event.stopPropagation();window._revFiltrarProg(\'' + stKey + '\',\'sem\')" title="Filtrar: sem programação" style="font-size:12px;font-weight:700;' + sty(selS, cor) + '">' + (tn - tp) + ' sem programação</span>';
+        })() + '</div>'
       + tipos.map(function(t){
           const d = dados[t];
           const sel = (_revFiltroTipo === t && _revFiltroAtivo === stKey);
@@ -8710,7 +8736,7 @@ function exportarRevisoesPDF() {
       const statusCells = srvs.map(function(srv){ return _revCalcStatus(placa, srv); }); // ← função global
 
       // Respeitar filtro ativo
-      if (_revFiltroAtivo && statusCells.map(function(c){return c.status;}).indexOf(_revFiltroAtivo) < 0) return;
+      if (!_revVeicCasaFiltro(placa, srvs, statusCells)) return;
 
       const tds = statusCells.map(function(c, si){
         const bg  = bgSt[c.status]  || '#f9fafb';
