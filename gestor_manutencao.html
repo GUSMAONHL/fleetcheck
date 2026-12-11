@@ -2792,6 +2792,7 @@ window.abrirModalKpi = function(tipo) {
           <div class="kpi-placa-nfr">${_id}</div>
           <div class="kpi-placa-txt">${_sub}</div>
           <div class="kpi-placa-tipo">${v.tipo} · ${v.bloco}</div>
+          ${v.proprietario ? `<div class="kpi-placa-tipo" style="font-weight:700;">👤 ${v.proprietario}</div>` : ''}
         </div>`;
       }).join('')+'</div>';
   }
@@ -3641,6 +3642,14 @@ function renderMarcaModeloCard(placa, marca, modelo) {
   el.textContent = txt;
 }
 window.renderMarcaModeloCard = renderMarcaModeloCard;
+// Proprietário do veículo (linha pequena nos cards). Retorna '' se não houver.
+function _propHtml(v, fs) {
+  var p = String((v && v.proprietario) || '').trim();
+  if (!p) return '';
+  var e = p.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  return '<div title="Proprietário: ' + e + '" style="font-size:' + (fs || 10) + 'px;color:var(--text3);font-weight:600;letter-spacing:.3px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">👤 ' + e + '</div>';
+}
+window._propHtml = _propHtml;
 function gerarVrow(v) {
   const placa = v.placa;
   const nfr   = String(v.nfr).padStart(2,'0');
@@ -3655,11 +3664,13 @@ function gerarVrow(v) {
     ? `<div style="display:flex;flex-direction:column;justify-content:center;min-width:0;">
         <div class="v-placa-linha">${nfr} - ${placa}</div>
         <div id="vcell-marcamodelo-${placa}" style="font-size:13px;color:var(--text);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.3px;font-weight:500;">${marcaModelo}</div>
+        ${_propHtml(v, 11)}
       </div>`
     : `<div style="display:flex;flex-direction:column;justify-content:center;min-width:0;">
         <div style="font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;letter-spacing:2.5px;color:var(--destaque,#fff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${placa}</div>
         <div style="font-size:11px;color:var(--text-muted,#7a7f9a);letter-spacing:.5px;margin-top:1px;font-weight:500;">${nfrLabel} &nbsp;·&nbsp; ${operacao}</div>
         <div id="vcell-marcamodelo-${placa}" style="font-size:12px;color:var(--text);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.3px;font-weight:500;">${marcaModelo}</div>
+        ${_propHtml(v, 11)}
       </div>`;
   return `<div class="vrow" data-placa="${placa}" data-tipo="${tipo}" data-operacao="${operacao}" onclick="abrirModal('${placa}')">
     <div class="vcell vcell-tipo" id="vcell-tipo-${placa}" style="align-items:center;text-align:center;" onclick="event.stopPropagation();abrirModalJustificativa('${placa}')">
@@ -7285,6 +7296,7 @@ function renderTabelaKm() {
         <div style="font-weight:600;color:var(--text);">${l.placa}</div>
         <div style="font-size:11px;color:var(--text3);">${l.nfr ? 'Frota #'+String(l.nfr).padStart(2,'0')+' · ' : ''}${l.tipo}${l.bloco?' · '+l.bloco:''}</div>
         ${l.marca||l.modelo ? `<div style="font-size:10px;color:var(--text3);">${[l.marca,l.modelo].filter(Boolean).join(' ')}</div>` : ''}
+        ${_propHtml(TODOS.find(function(x){ return x.placa === l.placa; }), 10)}
       </td>
       <td style="padding:11px 14px;text-align:center;">
         <div style="font-weight:600;color:var(--blue);">${kmAtualStr}</div>
@@ -8301,6 +8313,7 @@ function _doRenderRevisoes() {
             + (_nfrLblRev ? '<div style="font-size:9px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-top:2px;">Frota #'+_nfrLblRev+'</div>' : '')
             + '<div style="font-size:9px;color:var(--text3);letter-spacing:.3px;margin-top:1px;">'+_vOpRev+'</div>')
         + '<div style="font-size:10px;color:var(--text3);font-weight:500;">'+(v.marca||'')+' '+(v.modelo||'')+'</div>'
+        + _propHtml(v, 10)
         + '<div style="font-size:11px;font-weight:700;color:var(--blue);margin-top:2px;">'+kmAtualStr+'</div>'
         + '</div>'
         + cells
@@ -8375,7 +8388,7 @@ async function abrirDetalheRevisao(placa, servicoId, srvNome) {
   // Info do veículo
   const veiculo = (typeof FROTA !== 'undefined') ? FROTA.find(function(v){ return v.placa === placa; }) : null;
   document.getElementById('rev-det-veiculo').textContent =
-    veiculo ? (veiculo.marca||'') + ' ' + (veiculo.modelo||'') + ' · ' + (veiculo.tipo||'') : placa;
+    veiculo ? (veiculo.marca||'') + ' ' + (veiculo.modelo||'') + ' · ' + (veiculo.tipo||'') + (veiculo.proprietario ? ' · 👤 ' + veiculo.proprietario : '') : placa;
 
   // KM atual
   const kmAtualVal = (typeof _kmOdometro !== 'undefined' && _kmOdometro[placa])
@@ -8662,6 +8675,7 @@ function exportarRevisoesPDF() {
             + '<div style="font-size:9px;font-weight:700;letter-spacing:.4px;">'+placa+'</div>'
           : '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:14px;font-weight:800;letter-spacing:1.5px;line-height:1.1;">'+placa+'</div>'
             + (_nfrImp ? '<div style="font-size:7px;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;">Frota #'+_nfrImp+'</div>' : ''))
+        + (v.proprietario ? '<div style="font-size:7px;color:#64748b;font-weight:700;">'+String(v.proprietario).replace(/&/g,'&amp;').replace(/</g,'&lt;')+'</div>' : '')
         + '<div style="font-size:8px;color:#64748b;">'+kmStr+'</div>'
         + '</td>'
         + tds
@@ -9310,6 +9324,7 @@ function _prevRenderCorpo() {
                 + (_nfrPrev ? '<div style="font-size:9px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-top:2px;">Frota #'+_nfrPrev+'</div>' : '')
                 + '<div style="font-size:9px;color:var(--text3);letter-spacing:.3px;margin-top:1px;">'+(v.operacao||'')+'</div>')
             + '<div style="font-size:10px;color:var(--text3);font-weight:500;">'+(v.marca||'')+' '+(v.modelo||'')+'</div>'
+            + _propHtml(v, 10)
             + '</div>'
             + cells
             + '<div style="padding:9px 10px;background:'+rBg+';border-left:1px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;">'+rTxt+'</div>'
@@ -9503,7 +9518,7 @@ async function abrirDetalhePrev(placa, servicoId, srvNome) {
   // Info do veículo
   var vInfo = (typeof TODOS !== 'undefined') ? TODOS.find(function(v){ return v.placa === placa; }) : null;
   document.getElementById('prev-det-veiculo').textContent =
-    vInfo ? (vInfo.marca||'') + ' ' + (vInfo.modelo||'') + ' · ' + (vInfo.tipo||'') : placa;
+    vInfo ? (vInfo.marca||'') + ' ' + (vInfo.modelo||'') + ' · ' + (vInfo.tipo||'') + (vInfo.proprietario ? ' · 👤 ' + vInfo.proprietario : '') : placa;
 
   // Buscar serviço para saber o ciclo
   var srv = (_prevServicos||[]).find(function(s){ return s.id === servicoId; });
@@ -10727,6 +10742,7 @@ function _higRenderCorpo() {
               + (nfrStr ? '<div style="font-size:9px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-top:2px;">Frota #'+nfrStr+'</div>' : '')
               + '<div style="font-size:9px;color:var(--text3);letter-spacing:.3px;margin-top:1px;">'+(v.operacao||'')+'</div>')
           + '<div style="font-size:10px;color:var(--text3);">'+marcaMod+'</div>'
+          + _propHtml(v, 10)
           + kmStr + '</div>';
 
         rowsHtml += '<div style="display:grid;grid-template-columns:170px repeat('+srvs.length+',1fr);border-bottom:1px solid var(--border);min-height:90px;">'
