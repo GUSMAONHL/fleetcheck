@@ -7785,6 +7785,90 @@ async function removerAtraso() {
 window.abrirModalAtraso = abrirModalAtraso; window.fecharModalAtraso = fecharModalAtraso;
 window.salvarAtraso = salvarAtraso; window.removerAtraso = removerAtraso;
 
+// ══ REVISÕES: REAGENDAR REVISÃO POR KM (acréscimo ao ciclo, por veículo) ══
+let _revAjuste = {};   // key placa::servicoId → { kmExtra, obs, kmBase }
+let _rgCtx = { placa:'', servicoId:'', srvNome:'', kmBase:0, kmUltimo:0, ciclo:0, kmAtual:0 };
+
+async function _revCarregarAjuste() {
+  _revAjuste = {};
+  try {
+    const snap = await getDocs(collection(db, 'revisoes_ajuste'));
+    snap.forEach(function(d) {
+      const x = d.data();
+      if (x.placa && x.servicoId) _revAjuste[x.placa + '::' + x.servicoId] = x;
+    });
+  } catch(e) { console.warn('[Revisões] não foi possível ler revisoes_ajuste:', e); }
+}
+// O reagendamento vale só para o ciclo atual: ao registrar a próxima revisão (KM último muda), volta ao plano normal.
+function _revKmExtra(placa, servicoId, kmUltimo) {
+  const a = _revAjuste[placa + '::' + servicoId];
+  return (a && Number(a.kmBase) === Number(kmUltimo)) ? (Number(a.kmExtra) || 0) : 0;
+}
+function _revAjusteHtml(placa, srv, c) {
+  if (c.status === 'pend') return '';
+  const pl = placa.replace(/'/g,'&#39;'), sid = String(srv.id).replace(/'/g,'&#39;'), sn = (srv.nome||'').replace(/'/g,'&#39;');
+  return '<div style="margin-top:5px;"><button onclick="event.stopPropagation();window.abrirModalReagendar(\'' + pl + '\',\'' + sid + '\',\'' + sn + '\')" '
+    + 'title="Reagendar esta revisão por KM (acrescentar KM ao ciclo)" style="font-size:9px;font-weight:700;background:rgba(0,0,0,.12);border:1px solid rgba(0,0,0,.25);color:#000;border-radius:4px;padding:1px 7px;cursor:pointer;">↗ Reagendar KM</button></div>';
+}
+
+function abrirModalReagendar(placa, servicoId, srvNome) {
+  const srv = _revServicos.find(function(s){ return s.id === servicoId; });
+  if (!srv) return;
+  const c = _revCalcStatus(placa, srv);
+  if (!c.kmUltimo) return;
+  const ciclo = parseInt(srv.ciclo) || 0;
+  _rgCtx = { placa, servicoId, srvNome, kmBase:c.kmUltimo, kmUltimo:c.kmUltimo, ciclo, kmAtual:c.kmAtual || 0 };
+  const a = _revAjuste[placa + '::' + servicoId];
+  const ativo = a && Number(a.kmBase) === Number(c.kmUltimo);
+  document.getElementById('rg-subtitulo').textContent = placa + ' · ' + srvNome;
+  document.getElementById('rg-info').innerHTML = 'Última revisão: <b>' + c.kmUltimo.toLocaleString('pt-BR') + ' km</b> · Ciclo do plano: <b>' + ciclo.toLocaleString('pt-BR') + ' km</b> · KM atual: <b>' + (c.kmAtual ? c.kmAtual.toLocaleString('pt-BR') : '—') + ' km</b>';
+  document.getElementById('rg-extra').value = ativo ? a.kmExtra : '';
+  document.getElementById('rg-obs').value = ativo ? (a.obs || '') : '';
+  document.getElementById('rg-erro').style.display = 'none';
+  document.getElementById('rg-remover').style.display = ativo ? 'inline-block' : 'none';
+  _rgPreview();
+  document.getElementById('modal-reagendar-ov').style.display = 'flex';
+  setTimeout(function(){ document.getElementById('rg-extra').focus(); }, 80);
+}
+function _rgPreview() {
+  const x = parseInt(document.getElementById('rg-extra').value, 10) || 0;
+  const prox = _rgCtx.kmUltimo + _rgCtx.ciclo + x;
+  const falt = _rgCtx.kmAtual ? prox - _rgCtx.kmAtual : null;
+  document.getElementById('rg-preview').innerHTML = 'Próxima revisão: <b style="font-size:15px;">' + prox.toLocaleString('pt-BR') + ' km</b>'
+    + (x ? ' <span style="color:var(--text3);">(' + _rgCtx.ciclo.toLocaleString('pt-BR') + (x > 0 ? ' + ' : ' − ') + Math.abs(x).toLocaleString('pt-BR') + ')</span>' : '')
+    + (falt !== null ? '<div style="font-size:12px;color:var(--text2);margin-top:3px;">' + (falt < 0 ? 'Ainda ficaria atrasada em ' + Math.abs(falt).toLocaleString('pt-BR') + ' km' : 'Faltariam ' + falt.toLocaleString('pt-BR') + ' km') + '</div>' : '');
+}
+function fecharModalReagendar() { document.getElementById('modal-reagendar-ov').style.display = 'none'; }
+
+async function salvarReagendar() {
+  const x = parseInt(document.getElementById('rg-extra').value, 10);
+  if (!x) { document.getElementById('rg-erro').style.display = 'block'; return; }
+  const btn = document.getElementById('rg-salvar');
+  btn.disabled = true; btn.textContent = 'Salvando…';
+  try {
+    const { placa, servicoId, srvNome, kmBase } = _rgCtx;
+    const reg = { placa, servicoId, servicoNome:srvNome, kmExtra:x, obs:document.getElementById('rg-obs').value.trim(), kmBase, atualizadoEm:new Date().toISOString() };
+    await setDoc(doc(db, 'revisoes_ajuste', placa + '__' + servicoId), reg);
+    _revAjuste[placa + '::' + servicoId] = reg;
+    fecharModalReagendar();
+    showToast('Revisão reagendada: ' + (x > 0 ? '+' : '') + x.toLocaleString('pt-BR') + ' km no ciclo.');
+    _doRenderRevisoes();
+  } catch(e) { alert('Erro ao salvar: ' + e.message); }
+  btn.disabled = false; btn.textContent = 'Salvar';
+}
+async function removerReagendar() {
+  try {
+    const { placa, servicoId } = _rgCtx;
+    await deleteDoc(doc(db, 'revisoes_ajuste', placa + '__' + servicoId));
+    delete _revAjuste[placa + '::' + servicoId];
+    fecharModalReagendar();
+    showToast('Voltou ao ciclo normal do plano.');
+    _doRenderRevisoes();
+  } catch(e) { alert('Erro ao remover: ' + e.message); }
+}
+window.abrirModalReagendar = abrirModalReagendar; window.fecharModalReagendar = fecharModalReagendar;
+window.salvarReagendar = salvarReagendar; window.removerReagendar = removerReagendar; window._rgPreview = _rgPreview;
+
 window.abrirModalInformarOs = abrirModalInformarOs;
 window.fecharModalInformarOs = fecharModalInformarOs;
 window.salvarOsModal = salvarOsModal;
@@ -7964,6 +8048,7 @@ async function carregarQuadroRevisoes() {
     }
 
     await _revCarregarAtraso();
+    await _revCarregarAjuste();
     _revCarregado = true;
     document.getElementById('rev-ultima-atualiz').textContent =
       'Atualizado: ' + new Date().toLocaleTimeString('pt-BR');
@@ -8013,14 +8098,15 @@ function _revCalcStatus(placa, srv) {
   if (!hist || !hist.kmRegistrado) return { status:'pend', kmUltimo:null, kmProximo:null, faltam:null, os:'', dataRegistro:'' };
   const kmUltimo  = hist.kmRegistrado;
   const ciclo     = parseInt(srv.ciclo) || 0;
-  const kmProximo = ciclo ? kmUltimo + ciclo : null;
+  const kmExtra   = ciclo ? _revKmExtra(placa, srv.id, kmUltimo) : 0;   // reagendamento (+KM) deste veículo
+  const kmProximo = ciclo ? kmUltimo + ciclo + kmExtra : null;
   const faltam    = (kmProximo && kmAtual) ? kmProximo - kmAtual : null;
   let status = 'ok';
   if (faltam !== null) {
     if (faltam < 0) status = 'venc';
     else if (faltam <= 2000) status = 'warn';
   }
-  return { status, kmUltimo, kmProximo, faltam, kmAtual, os: hist.os||'', dataRegistro: hist.dataRegistro||'' };
+  return { status, kmUltimo, kmProximo, kmExtra, faltam, kmAtual, os: hist.os||'', dataRegistro: hist.dataRegistro||'' };
 }
 
 function _doRenderRevisoes() {
@@ -8162,7 +8248,8 @@ function _doRenderRevisoes() {
         // ── Próx. km e Últ. km abaixo do destaque ──
         const proxLine = c.kmProximo
           ? '<div style="font-size:16px;font-weight:700;color:#000;opacity:.75;margin-top:5px;line-height:1.2;">'
-            + '<span style="font-size:9px;opacity:.6;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-right:3px;">Próx.</span>' + c.kmProximo.toLocaleString('pt-BR') + ' km</div>'
+            + '<span style="font-size:9px;opacity:.6;font-weight:600;text-transform:uppercase;letter-spacing:.05em;margin-right:3px;">Próx.</span>' + c.kmProximo.toLocaleString('pt-BR') + ' km'
+            + (c.kmExtra ? '<div style="font-size:10px;font-weight:700;opacity:.9;margin-top:1px;">↗ reagendada ' + (c.kmExtra > 0 ? '+' : '−') + Math.abs(c.kmExtra).toLocaleString('pt-BR') + ' km</div>' : '') + '</div>'
           : '';
         const ultLine = c.kmUltimo
           ? '<div style="font-size:16px;font-weight:600;color:#000;opacity:.5;margin-top:3px;line-height:1.2;">'
@@ -8185,7 +8272,7 @@ function _doRenderRevisoes() {
         return '<div onclick="window.abrirDetalheRevisao(\''+placa+'\',\''+srvIdEsc+'\',\''+srvNomEsc+'\')"'
           + ' style="padding:10px 8px;background:'+bg+';border-left:1px solid rgba(0,0,0,.08);text-align:center;cursor:pointer;transition:filter .15s;"'
           + ' onmouseover="this.style.filter=\'brightness(.85)\'" onmouseout="this.style.filter=\'none\'">'
-          + sitBadge + proxLine + ultLine + osBadge + _revAtrasoHtml(placa, srv, c)
+          + sitBadge + proxLine + ultLine + osBadge + _revAtrasoHtml(placa, srv, c) + _revAjusteHtml(placa, srv, c)
           + '</div>';
       }).join('');
 
@@ -8545,7 +8632,7 @@ function exportarRevisoesPDF() {
             cont += '<div style="font-size:13px;font-weight:800;color:'+clr+';">'+sign+Math.abs(c.faltam).toLocaleString('pt-BR')+' km</div>';
           }
           if (c.kmProximo) {
-            cont += '<div style="font-size:8px;color:'+clr+';opacity:.75;">Próx: '+c.kmProximo.toLocaleString('pt-BR')+' km</div>';
+            cont += '<div style="font-size:8px;color:'+clr+';opacity:.75;">Próx: '+c.kmProximo.toLocaleString('pt-BR')+' km'+(c.kmExtra ? ' (reag. '+(c.kmExtra>0?'+':'−')+Math.abs(c.kmExtra).toLocaleString('pt-BR')+')' : '')+'</div>';
           }
           if (c.kmUltimo) {
             cont += '<div style="font-size:8px;color:'+clr+';opacity:.6;">Últ: '+c.kmUltimo.toLocaleString('pt-BR')+' km</div>';
@@ -11281,6 +11368,33 @@ window._higToggleFiltro      = _higToggleFiltro;
         <span style="flex:1;"></span>
         <button onclick="window.fecharModalAtraso()" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 20px;font-size:13px;color:var(--text2);cursor:pointer;">Cancelar</button>
         <button id="ra-salvar" onclick="window.salvarAtraso()" style="background:var(--blue);color:#fff;border:none;border-radius:8px;padding:9px 24px;font-size:13px;font-weight:600;cursor:pointer;">Salvar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ REVISÕES: REAGENDAR POR KM ══ -->
+  <div id="modal-reagendar-ov" style="display:none;position:fixed;inset:0;z-index:3300;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)window.fecharModalReagendar()">
+    <div style="background:var(--bg2);border:1px solid var(--border);border-radius:16px;padding:1.5rem;width:440px;max-width:100%;max-height:94vh;overflow:auto;">
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px;">
+        <div><div style="font-size:15px;font-weight:700;color:var(--text);">Reagendar revisão por KM</div>
+        <div id="rg-subtitulo" style="font-size:12px;color:var(--text3);margin-top:2px;"></div></div>
+        <button onclick="window.fecharModalReagendar()" style="background:none;border:none;cursor:pointer;color:var(--text3);font-size:20px;line-height:1;">✕</button>
+      </div>
+      <div id="rg-info" style="font-size:12px;color:var(--text2);background:var(--bg3);border-radius:8px;padding:8px 12px;margin-bottom:14px;"></div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">KM a acrescentar ao ciclo
+          <input id="rg-extra" type="number" step="1000" placeholder="Ex: 10000" oninput="window._rgPreview()" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:14px;color:var(--text);font-weight:400;"></label>
+        <div id="rg-preview" style="background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.3);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--text);"></div>
+        <label style="display:flex;flex-direction:column;gap:5px;font-size:11px;font-weight:600;color:var(--text2);text-transform:uppercase;letter-spacing:.05em;">Observação (opcional)
+          <input id="rg-obs" type="text" placeholder="Ex: veículo novo — primeira revisão aos 30.000 km" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13px;color:var(--text);font-weight:400;text-transform:none;letter-spacing:0;"></label>
+        <span id="rg-erro" style="display:none;font-size:11px;color:#ef4444;">Informe o KM a acrescentar (use valor negativo para antecipar).</span>
+        <div style="font-size:11px;color:var(--text3);">Vale só para a revisão atual deste veículo. Depois que ela for registrada, o ciclo volta ao do plano.</div>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:18px;">
+        <button id="rg-remover" onclick="window.removerReagendar()" style="display:none;background:transparent;border:1px solid #ef4444;color:#ef4444;border-radius:8px;padding:9px 16px;font-size:13px;cursor:pointer;">Voltar ao plano</button>
+        <span style="flex:1;"></span>
+        <button onclick="window.fecharModalReagendar()" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:9px 20px;font-size:13px;color:var(--text2);cursor:pointer;">Cancelar</button>
+        <button id="rg-salvar" onclick="window.salvarReagendar()" style="background:var(--blue);color:#fff;border:none;border-radius:8px;padding:9px 24px;font-size:13px;font-weight:600;cursor:pointer;">Salvar</button>
       </div>
     </div>
   </div>
