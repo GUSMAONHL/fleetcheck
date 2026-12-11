@@ -7739,6 +7739,35 @@ function _revAtrasoHtml(placa, srv, c) {
   return h;
 }
 
+// Rodapé da célula de revisão: justificativa / OS programada / reagendar (cor própria quando há OS programada)
+function _revRodapeHtml(placa, srv, c) {
+  if (c.status === 'pend') return '';
+  const a = (c.status === 'venc' || c.status === 'warn') ? _revAtrasoValido(placa, srv, c) : null;
+  const prog = !!(a && a.osProg);
+  const esc = function(t){ return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); };
+  const pl = placa.replace(/'/g,'&#39;'), sid = String(srv.id).replace(/'/g,'&#39;'), sn = (srv.nome||'').replace(/'/g,'&#39;');
+  const args = '\'' + pl + '\',\'' + sid + '\',\'' + sn + '\'';
+  const painel = prog || !!a;
+  const btnSty = painel
+    ? 'font-size:11px;font-weight:700;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:5px;padding:3px 9px;cursor:pointer;'
+    : 'font-size:11px;font-weight:700;background:rgba(255,255,255,.85);border:1px solid rgba(0,0,0,.25);color:#000;border-radius:5px;padding:3px 9px;cursor:pointer;';
+  let h = '';
+  if (a) {
+    if (a.osProg) h += '<div style="font-size:15px;font-weight:800;letter-spacing:.2px;line-height:1.2;">📅 OS PROG. ' + esc(a.osProg) + (a.dataProg ? ' <span style="font-size:12px;font-weight:700;opacity:.9;">· ' + a.dataProg.split('-').reverse().slice(0,2).join('/') + '</span>' : '') + '</div>';
+    const txt = a.justificativa || a.motivo || '';
+    if (txt) h += '<div title="' + esc((a.motivo ? a.motivo + ' — ' : '') + (a.justificativa||'')) + '" style="font-size:12px;font-style:italic;line-height:1.3;margin-top:4px;opacity:.95;">💬 ' + esc(txt.length > 80 ? txt.slice(0,77) + '…' : txt) + '</div>';
+  }
+  let b = '';
+  if (a) b += '<button onclick="event.stopPropagation();window.abrirModalAtraso(' + args + ')" style="' + btnSty + '">✏ Editar</button>';
+  else if (c.status === 'venc') b += '<button onclick="event.stopPropagation();window.abrirModalAtraso(' + args + ')" style="' + btnSty + 'color:#b91c1c;">📝 Justificar atraso</button>';
+  else if (c.status === 'warn') b += '<button onclick="event.stopPropagation();window.abrirModalAtraso(' + args + ')" style="' + btnSty + 'color:#92400e;">📅 Programar OS</button>';
+  b += '<button onclick="event.stopPropagation();window.abrirModalReagendar(' + args + ')" title="Reagendar esta revisão por KM" style="' + btnSty + '">↗ Reagendar KM</button>';
+  h += '<div style="display:flex;gap:5px;justify-content:center;flex-wrap:wrap;' + (a ? 'margin-top:7px;' : '') + '">' + b + '</div>';
+  const bg  = prog ? '#3730a3' : a ? 'rgba(0,0,0,.35)' : 'transparent';
+  const bleed = painel ? 'margin:8px -8px -10px;padding:8px 8px 9px;background:' + bg + ';color:#fff;' : 'margin-top:7px;';
+  return '<div style="' + bleed + '">' + h + '</div>';
+}
+
 function abrirModalAtraso(placa, servicoId, srvNome) {
   const srv = _revServicos.find(function(s){ return s.id === servicoId; });
   if (!srv) return;
@@ -8284,7 +8313,7 @@ function _doRenderRevisoes() {
         return '<div onclick="window.abrirDetalheRevisao(\''+placa+'\',\''+srvIdEsc+'\',\''+srvNomEsc+'\')"'
           + ' style="padding:10px 8px;background:'+bg+';border-left:1px solid rgba(0,0,0,.08);text-align:center;cursor:pointer;transition:filter .15s;"'
           + ' onmouseover="this.style.filter=\'brightness(.85)\'" onmouseout="this.style.filter=\'none\'">'
-          + sitBadge + proxLine + ultLine + osBadge + _revAtrasoHtml(placa, srv, c) + _revAjusteHtml(placa, srv, c)
+          + sitBadge + proxLine + ultLine + osBadge + _revRodapeHtml(placa, srv, c)
           + '</div>';
       }).join('');
 
@@ -8305,16 +8334,16 @@ function _doRenderRevisoes() {
         + '<div style="padding:10px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1px;">'
         + (_isPocosRev
           ? (_nfrLblRev
-              ? '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:28px;font-weight:900;color:var(--text);letter-spacing:-.5px;line-height:1;">'+_nfrLblRev+'</div>'
-                + '<div style="font-size:9px;font-weight:700;color:var(--text3);letter-spacing:1px;text-transform:uppercase;margin-top:-2px;">Nº frota</div>'
+              ? '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:34px;font-weight:900;color:var(--text);letter-spacing:-.5px;line-height:1;">'+_nfrLblRev+'</div>'
+                + '<div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:1px;text-transform:uppercase;margin-top:-2px;">Nº frota</div>'
               : '')
-            + '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:12px;font-weight:600;letter-spacing:1px;color:var(--text2);margin-top:4px;">'+placa+'</div>'
-          : '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:22px;font-weight:800;letter-spacing:2px;color:var(--text);line-height:1;">'+placa+'</div>'
-            + (_nfrLblRev ? '<div style="font-size:9px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-top:2px;">Frota #'+_nfrLblRev+'</div>' : '')
-            + '<div style="font-size:9px;color:var(--text3);letter-spacing:.3px;margin-top:1px;">'+_vOpRev+'</div>')
-        + '<div style="font-size:10px;color:var(--text3);font-weight:500;">'+(v.marca||'')+' '+(v.modelo||'')+'</div>'
-        + _propHtml(v, 10)
-        + '<div style="font-size:11px;font-weight:700;color:var(--blue);margin-top:2px;">'+kmAtualStr+'</div>'
+            + '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:16px;font-weight:700;letter-spacing:1px;color:var(--text2);margin-top:5px;">'+placa+'</div>'
+          : '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:26px;font-weight:800;letter-spacing:2px;color:var(--text);line-height:1;">'+placa+'</div>'
+            + (_nfrLblRev ? '<div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-top:2px;">Frota #'+_nfrLblRev+'</div>' : '')
+            + '<div style="font-size:11px;color:var(--text3);letter-spacing:.3px;margin-top:1px;">'+_vOpRev+'</div>')
+        + '<div style="font-size:12px;color:var(--text3);font-weight:500;">'+(v.marca||'')+' '+(v.modelo||'')+'</div>'
+        + _propHtml(v, 12)
+        + '<div style="font-size:14px;font-weight:700;color:var(--blue);margin-top:3px;">'+kmAtualStr+'</div>'
         + '</div>'
         + cells
         + '<div style="padding:9px 10px;background:'+rBg+';border-left:1px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;">'+rTxt+'</div>'
@@ -9316,15 +9345,15 @@ function _prevRenderCorpo() {
             + '<div style="padding:10px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1px;">'
             + (_isPocPrev
               ? (_nfrPrev
-                  ? '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:28px;font-weight:900;color:var(--text);letter-spacing:-.5px;line-height:1;">'+_nfrPrev+'</div>'
-                    + '<div style="font-size:9px;font-weight:700;color:var(--text3);letter-spacing:1px;text-transform:uppercase;margin-top:-2px;">Nº frota</div>'
+                  ? '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:34px;font-weight:900;color:var(--text);letter-spacing:-.5px;line-height:1;">'+_nfrPrev+'</div>'
+                    + '<div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:1px;text-transform:uppercase;margin-top:-2px;">Nº frota</div>'
                   : '')
-                + '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:12px;font-weight:600;letter-spacing:1px;color:var(--text2);margin-top:4px;">'+placa+'</div>'
-              : '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:22px;font-weight:800;letter-spacing:2px;color:var(--text);line-height:1;">'+placa+'</div>'
-                + (_nfrPrev ? '<div style="font-size:9px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-top:2px;">Frota #'+_nfrPrev+'</div>' : '')
-                + '<div style="font-size:9px;color:var(--text3);letter-spacing:.3px;margin-top:1px;">'+(v.operacao||'')+'</div>')
-            + '<div style="font-size:10px;color:var(--text3);font-weight:500;">'+(v.marca||'')+' '+(v.modelo||'')+'</div>'
-            + _propHtml(v, 10)
+                + '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:16px;font-weight:700;letter-spacing:1px;color:var(--text2);margin-top:5px;">'+placa+'</div>'
+              : '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:26px;font-weight:800;letter-spacing:2px;color:var(--text);line-height:1;">'+placa+'</div>'
+                + (_nfrPrev ? '<div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-top:2px;">Frota #'+_nfrPrev+'</div>' : '')
+                + '<div style="font-size:11px;color:var(--text3);letter-spacing:.3px;margin-top:1px;">'+(v.operacao||'')+'</div>')
+            + '<div style="font-size:12px;color:var(--text3);font-weight:500;">'+(v.marca||'')+' '+(v.modelo||'')+'</div>'
+            + _propHtml(v, 12)
             + '</div>'
             + cells
             + '<div style="padding:9px 10px;background:'+rBg+';border-left:1px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;">'+rTxt+'</div>'
@@ -10727,22 +10756,22 @@ function _higRenderCorpo() {
         var marcaMod = ((v.marca||'')+' '+(v.modelo||'')).trim();
         var kmStr   = '';
         if (typeof _kmOdometro !== 'undefined' && _kmOdometro[placa] && _kmOdometro[placa].kmFinal) {
-          kmStr = '<div style="font-size:10px;color:var(--blue);margin-top:2px;">'+
+          kmStr = '<div style="font-size:13px;font-weight:700;color:var(--blue);margin-top:2px;">'+
             parseInt(_kmOdometro[placa].kmFinal).toLocaleString('pt-BR')+' km</div>';
         }
         var _isPocHig = (v.operacao||'POÇOS DE CALDAS') === 'POÇOS DE CALDAS';
         var vCell = '<div style="padding:10px 12px;border-right:1px solid var(--border);display:flex;flex-direction:column;justify-content:center;">'
           + (_isPocHig
             ? (nfrStr
-                ? '<div style="font-size:22px;font-weight:900;font-family:\'Barlow Condensed\',sans-serif;letter-spacing:1px;line-height:1;">'+nfrStr+'</div>'
-                  + '<div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;">Nº '+forca+'</div>'
+                ? '<div style="font-size:27px;font-weight:900;font-family:\'Barlow Condensed\',sans-serif;letter-spacing:1px;line-height:1;">'+nfrStr+'</div>'
+                  + '<div style="font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;">Nº '+forca+'</div>'
                 : '')
-              + '<div style="font-size:14px;font-weight:700;font-family:\'Barlow Condensed\',sans-serif;letter-spacing:.8px;margin-top:4px;">'+placa+'</div>'
-            : '<div style="font-size:22px;font-weight:800;font-family:\'Barlow Condensed\',sans-serif;letter-spacing:2px;line-height:1;">'+placa+'</div>'
-              + (nfrStr ? '<div style="font-size:9px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-top:2px;">Frota #'+nfrStr+'</div>' : '')
-              + '<div style="font-size:9px;color:var(--text3);letter-spacing:.3px;margin-top:1px;">'+(v.operacao||'')+'</div>')
-          + '<div style="font-size:10px;color:var(--text3);">'+marcaMod+'</div>'
-          + _propHtml(v, 10)
+              + '<div style="font-size:17px;font-weight:700;font-family:\'Barlow Condensed\',sans-serif;letter-spacing:.8px;margin-top:4px;">'+placa+'</div>'
+            : '<div style="font-size:26px;font-weight:800;font-family:\'Barlow Condensed\',sans-serif;letter-spacing:2px;line-height:1;">'+placa+'</div>'
+              + (nfrStr ? '<div style="font-size:11px;font-weight:700;color:var(--text3);letter-spacing:.5px;margin-top:2px;">Frota #'+nfrStr+'</div>' : '')
+              + '<div style="font-size:11px;color:var(--text3);letter-spacing:.3px;margin-top:1px;">'+(v.operacao||'')+'</div>')
+          + '<div style="font-size:12px;color:var(--text3);">'+marcaMod+'</div>'
+          + _propHtml(v, 12)
           + kmStr + '</div>';
 
         rowsHtml += '<div style="display:grid;grid-template-columns:170px repeat('+srvs.length+',1fr);border-bottom:1px solid var(--border);min-height:90px;">'
