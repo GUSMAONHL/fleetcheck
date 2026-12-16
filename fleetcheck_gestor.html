@@ -4939,6 +4939,9 @@ window.importarVolume = async function importarVolume(input) {
 
     const diarioMapVol = {}; // 'YYYY-MM-DD' -> [ {cod,placa,forca,tipo2,local,origem,destino,peso} ]
     let semCadastro = 0;
+    // Tipo (BT/TR/CV) e força: planilha → aba de veículos → Cadastro de Veículos (pela placa)
+    if (!_veiculosCadastro.length) { try { await _carregarVeiculosCadastro(); } catch (e) { console.warn(e); } }
+    const cadVeic = {}; _veiculosCadastro.forEach(v => { cadVeic[(v.placa || '').toString().trim().toUpperCase()] = v; });
 
     rowsVol.slice(1).forEach(row => {
       const cod = row[IDX_COD];
@@ -4954,10 +4957,11 @@ window.importarVolume = async function importarVolume(input) {
       const info = codInfo[cod];
       if (!info) semCadastro++;
       const placa = info ? info.placa : ('COD' + cod);
-      const forca = info ? info.forca : '';
+      const cadV = cadVeic[(placa || '').toString().trim().toUpperCase()] || {};
+      const forca = (info ? info.forca : '') || (cadV.forca || '');
 
       let tipo2 = (row[IDX_TIPO2V] || '').toString().trim().toUpperCase();
-      if (!tipo2 || tipo2 === '0' || tipo2 === '#N/A') tipo2 = (info ? info.tipo2 : '') || '—';
+      if (!tipo2 || tipo2 === '0' || tipo2 === '#N/A') tipo2 = (info ? info.tipo2 : '') || (cadV.tipo2 || '').toString().trim().toUpperCase() || '—';
 
       const local = _normalizarLocal(row[IDX_LOCAL], row[IDX_CORPO]);
       const { origem, destino } = _splitOrigemDestino(local);
@@ -9858,6 +9862,14 @@ async function _vaCarregar() {
     });
 
     await _obterVftPorRota();
+    if (!_veiculosCadastro.length) { try { await _carregarVeiculosCadastro(); } catch (e) { console.warn(e); } }
+    const _cadVA = {}; _veiculosCadastro.forEach(v => { _cadVA[(v.placa || '').toString().trim().toUpperCase()] = v; });
+    viagens.forEach(v => {
+      const c = _cadVA[(v.placa || '').toString().trim().toUpperCase()]; if (!c) return;
+      const t = (v.tipo2 || '').toString().trim();
+      if (!t || t === '—' || t === '0') v.tipo2 = (c.tipo2 || '').toString().toUpperCase() || v.tipo2;
+      if (!(v.forca || '').toString().trim()) v.forca = (c.forca || '').toString().toUpperCase();
+    });
     _vaViagensBrutas = viagens;
     _vaLinhasBrutas = _vaAgruparPorVeiculoRota(viagens);
     _vaPopularSelectVeiculo();
@@ -10083,7 +10095,8 @@ async function _vaRenderControlePeso() {
       if (veicF && placa !== veicF) return;
       const c = cad[placa] || {};
       const mn = Number(c.pesoMin) > 0 ? Number(c.pesoMin) : null, mx = Number(c.pesoMax) > 0 ? Number(c.pesoMax) : null;
-      const o = porPlaca[placa] || (porPlaca[placa] = { placa, fr: c.fr || v.fr || '', forca: c.forca || (v.forca || ''), mn, mx, viagens: 0, soma: 0, abaixo: 0, acima: 0, tAbaixo: 0, tAcima: 0, fora: [] });
+      const tp = (c.tipo2 || v.tipo2 || '').toString().trim().toUpperCase();
+      const o = porPlaca[placa] || (porPlaca[placa] = { placa, fr: c.fr || v.fr || '', forca: c.forca || (v.forca || ''), tipo: tp === '—' ? '' : tp, mn, mx, viagens: 0, soma: 0, abaixo: 0, acima: 0, tAbaixo: 0, tAcima: 0, fora: [] });
       o.viagens++; o.soma += peso;
       const sit = mn !== null && peso < mn ? 'abaixo' : mx !== null && peso > mx ? 'acima' : 'dentro';
       if (sit === 'abaixo') { o.abaixo++; o.tAbaixo += mn - peso; } else if (sit === 'acima') { o.acima++; o.tAcima += peso - mx; }
@@ -10110,7 +10123,7 @@ async function _vaRenderControlePeso() {
     document.querySelector('#va-ctrlpeso-tabela thead').innerHTML = '<tr><th>VEÍCULO</th><th>FAIXA (t)</th><th>VIAGENS</th><th>PESO MÉDIO</th><th title="Viagens abaixo do peso mínimo">ABAIXO</th><th title="Viagens acima do peso máximo">ACIMA</th><th title="Soma do que faltou para o mínimo (t)">FALTOU (t)</th><th title="Soma do que passou do máximo (t)">EXCESSO (t)</th><th>% FORA</th><th>SITUAÇÃO</th></tr>';
     document.querySelector('#va-ctrlpeso-tabela tbody').innerHTML = vis.length === 0 ? '<tr><td colspan="10" style="text-align:center;padding:30px;color:var(--text3);">Nenhum veículo nesse filtro.</td></tr>'
       : vis.map(l => `<tr style="${(l.abaixo + l.acima) > 0 ? 'cursor:pointer;' : ''}" ${(l.abaixo + l.acima) > 0 ? `onclick="abrirCtrlPesoModal('${l.placa}')" title="Clique para ver as viagens fora da faixa"` : ''}>
-      <td data-sort-value="${l.fr || 0}"><div style="display:flex;align-items:baseline;gap:6px;justify-content:center;"><span style="font-size:15px;font-weight:700;color:var(--text3);">${l.fr || '—'}</span><span style="font-size:13px;font-weight:600;color:var(--text);">${l.placa}</span></div><div style="font-size:10px;color:var(--text3);">${l.forca || '—'}</div></td>
+      <td data-sort-value="${l.fr || 0}"><div style="display:flex;align-items:baseline;gap:6px;justify-content:center;"><span style="font-size:15px;font-weight:700;color:var(--text3);">${l.fr || '—'}</span><span style="font-size:13px;font-weight:600;color:var(--text);">${l.placa}</span></div><div style="font-size:10px;color:var(--text3);">${l.tipo ? l.tipo + ' · ' : ''}${l.forca || '—'}</div></td>
       <td style="font-family:'DM Mono',monospace;">${l.semFaixa ? '—' : (l.mn !== null ? f2(l.mn) : '—') + ' a ' + (l.mx !== null ? f2(l.mx) : '—')}</td>
       <td>${l.viagens}</td><td style="font-family:'DM Mono',monospace;">${f2(l.pm)}</td>
       <td>${l.semFaixa ? '—' : num(l.abaixo, '#d29922')}</td><td>${l.semFaixa ? '—' : num(l.acima, '#f85149')}</td>
@@ -10127,7 +10140,7 @@ async function _vaRenderControlePeso() {
 window.abrirCtrlPesoModal = function abrirCtrlPesoModal(placa) {
   const l = _vaCtrlPeso.find(x => x.placa === placa); if (!l) return;
   const f2 = (n) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  document.getElementById('mot-modal-titulo').textContent = `Viagens fora da faixa — ${l.fr ? l.fr + ' · ' : ''}${l.placa}`;
+  document.getElementById('mot-modal-titulo').textContent = `Viagens fora da faixa — ${l.fr ? l.fr + ' · ' : ''}${l.placa}${l.tipo ? ' (' + l.tipo + ')' : ''}`;
   document.getElementById('mot-modal-sub').textContent = `Faixa cadastrada: ${l.mn !== null ? f2(l.mn) : '—'} a ${l.mx !== null ? f2(l.mx) : '—'} t · ${l.abaixo} abaixo · ${l.acima} acima · ${l.viagens} viagens no período`;
   const rows = l.fora.slice().sort((a, b) => b.iso.localeCompare(a.iso)).map(v => ({ cel: [_motDataCel(v.iso), `${_motEsc(v.origem || '—')} → ${_motEsc(v.destino || '—')}`, f2(v.peso),
     v.sit === 'abaixo' ? `<span style="color:#d29922;font-weight:700;">▼ abaixo (faltou ${f2(v.dif)} t)</span>` : `<span style="color:#f85149;font-weight:700;">▲ acima (+${f2(v.dif)} t)</span>`] }));
@@ -10138,9 +10151,9 @@ window.abrirCtrlPesoModal = function abrirCtrlPesoModal(placa) {
 window.exportarControlePeso = function exportarControlePeso() {
   if (!_vaCtrlPeso.length) { showToast('✖ Nada pra exportar.'); return; }
   const r2 = (n) => Math.round(n * 100) / 100;
-  const resumo = _vaCtrlPeso.map(l => ({ 'FR': l.fr || '', 'Placa': l.placa, 'Força': l.forca || '', 'Peso Mín (t)': l.mn ?? '', 'Peso Máx (t)': l.mx ?? '', 'Viagens': l.viagens, 'Peso Médio (t)': r2(l.pm),
+  const resumo = _vaCtrlPeso.map(l => ({ 'FR': l.fr || '', 'Placa': l.placa, 'Tipo': l.tipo || '', 'Força': l.forca || '', 'Peso Mín (t)': l.mn ?? '', 'Peso Máx (t)': l.mx ?? '', 'Viagens': l.viagens, 'Peso Médio (t)': r2(l.pm),
     'Viagens Abaixo': l.semFaixa ? '' : l.abaixo, 'Viagens Acima': l.semFaixa ? '' : l.acima, 'Faltou (t)': r2(l.tAbaixo), 'Excesso (t)': r2(l.tAcima), '% Fora': l.semFaixa ? '' : r2(l.pctFora), 'Situação': l.semFaixa ? 'Sem faixa' : (l.abaixo + l.acima) ? 'Fora da faixa' : 'Dentro' }));
-  const det = []; _vaCtrlPeso.forEach(l => l.fora.forEach(v => det.push({ 'FR': l.fr || '', 'Placa': l.placa, 'Data': v.iso.slice(8) + '/' + v.iso.slice(5, 7) + '/' + v.iso.slice(0, 4), 'Origem': v.origem || '', 'Destino': v.destino || '', 'Peso (t)': r2(v.peso), 'Peso Mín (t)': l.mn ?? '', 'Peso Máx (t)': l.mx ?? '', 'Situação': v.sit === 'abaixo' ? 'Abaixo do mínimo' : 'Acima do máximo', 'Diferença (t)': r2(v.dif) })));
+  const det = []; _vaCtrlPeso.forEach(l => l.fora.forEach(v => det.push({ 'FR': l.fr || '', 'Placa': l.placa, 'Tipo': l.tipo || '', 'Data': v.iso.slice(8) + '/' + v.iso.slice(5, 7) + '/' + v.iso.slice(0, 4), 'Origem': v.origem || '', 'Destino': v.destino || '', 'Peso (t)': r2(v.peso), 'Peso Mín (t)': l.mn ?? '', 'Peso Máx (t)': l.mx ?? '', 'Situação': v.sit === 'abaixo' ? 'Abaixo do mínimo' : 'Acima do máximo', 'Diferença (t)': r2(v.dif) })));
   const wb = XLSX.utils.book_new();
   const w1 = XLSX.utils.json_to_sheet(resumo); w1['!cols'] = Object.keys(resumo[0]).map(k => ({ wch: Math.max(12, k.length + 2) })); XLSX.utils.book_append_sheet(wb, w1, 'Resumo por veículo');
   if (det.length) { const w2 = XLSX.utils.json_to_sheet(det); w2['!cols'] = Object.keys(det[0]).map(k => ({ wch: Math.max(12, k.length + 2) })); XLSX.utils.book_append_sheet(wb, w2, 'Viagens fora da faixa'); }
@@ -10456,6 +10469,9 @@ window.exportarGestaoDia = async function exportarGestaoDia() {
   const pesoVR = await _calcularPesoMedioVeiculoRota();
   const pesoVeic = await _calcularPesoMedioPorVeiculo();
   const atribs = _gestaoAtribuicoes.slice().sort((a,b) => (parseInt(a.fr,10)||0) - (parseInt(b.fr,10)||0));
+  // tipo do veículo (BT / TR / CV): cadastro de veículos pela placa; se não achar, o da própria atribuição
+  if (!_veiculosCadastro.length) { try { await _carregarVeiculosCadastro(); } catch (e) { console.warn(e); } }
+  const tipoPorPlaca = {}; _veiculosCadastro.forEach(v => { tipoPorPlaca[(v.placa||'').toString().trim().toUpperCase()] = (v.tipo2||'').toString().trim().toUpperCase(); });
   const linhas = [];
   atribs.forEach(a => {
     const feitas = _gestaoRealizacoesEfetivas(a).filter(Boolean).length;
@@ -10465,10 +10481,11 @@ window.exportarGestaoDia = async function exportarGestaoDia() {
     const pesoT = pesoVR[chave] || pesoVeic[(a.placa||'').toString().trim().toUpperCase()] || Number(a.pesoMedio) || 0;
     const pesoKg = Math.round(pesoT * 1000);
     const motorista = semAcento(_gestaoMotoristas[a.placa] || '');
-    for (let i = 0; i < feitas; i++) linhas.push({ fr, origem: semAcento(a.origem), destino: semAcento(a.destino), pesoKg, motorista });
+    const tipo = tipoPorPlaca[(a.placa||'').toString().trim().toUpperCase()] || (a.tipo2||'').toString().trim().toUpperCase();
+    for (let i = 0; i < feitas; i++) linhas.push({ fr, origem: semAcento(a.origem), destino: semAcento(a.destino), pesoKg, motorista, tipo });
   });
   if (linhas.length === 0) { showToast('✖ Nenhuma viagem realizada marcada nesse dia.'); return; }
-  const ws = XLSX.utils.aoa_to_sheet([['NUMERO DE FROTA','DATA','DATA','ORIGEM','DESTINO','PESO MEDIO','MOTORISTA']]);
+  const ws = XLSX.utils.aoa_to_sheet([['NUMERO DE FROTA','DATA','DATA','ORIGEM','DESTINO','PESO MEDIO','MOTORISTA','TIPO VEICULO']]);
   linhas.forEach((l, i) => {
     const r = i + 2;
     ws['A'+r] = { t: typeof l.fr === 'number' ? 'n' : 's', v: l.fr };
@@ -10478,9 +10495,10 @@ window.exportarGestaoDia = async function exportarGestaoDia() {
     ws['E'+r] = { t: 's', v: l.destino };
     ws['F'+r] = { t: 'n', v: l.pesoKg };
     ws['G'+r] = { t: 's', v: l.motorista };
+    ws['H'+r] = { t: 's', v: l.tipo };
   });
-  ws['!ref'] = 'A1:G' + (linhas.length + 1);
-  ws['!cols'] = [{wch:14.29},{wch:12},{wch:12.86},{wch:17},{wch:13.57},{wch:12.29},{wch:34}];
+  ws['!ref'] = 'A1:H' + (linhas.length + 1);
+  ws['!cols'] = [{wch:14.29},{wch:12},{wch:12.86},{wch:17},{wch:13.57},{wch:12.29},{wch:34},{wch:14}];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Planilha1');
   XLSX.writeFile(wb, `gestao_do_dia_${String(dia).padStart(2,'0')}-${String(mes).padStart(2,'0')}-${ano}.xlsx`);
