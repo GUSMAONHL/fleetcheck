@@ -1504,6 +1504,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);dis
             <div style="font-size:12px;color:var(--text3);" id="prev-ultima-atualiz">--</div>
             <button onclick="window.abrirImportarAlcoa()" style="display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;border:1px solid #6366f1;background:rgba(99,102,241,.08);font-size:12px;font-weight:700;color:#6366f1;cursor:pointer;" title="Importar a programação da ALCOA (planilha Ordens PM)">📥 Importar ALCOA</button>
             <button onclick="window.abrirLimparPrev()" style="display:flex;align-items:center;gap:6px;padding:7px 12px;border-radius:8px;border:1px solid rgba(239,68,68,.5);background:transparent;font-size:12px;font-weight:600;color:#ef4444;cursor:pointer;" title="Apagar o histórico de Preventiva A e C (com backup)">🧹 Limpar A/C</button>
+            <button onclick="window.abrirAcompSemanal()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid #6366f1;background:rgba(99,102,241,.08);font-size:12px;font-weight:700;color:#6366f1;cursor:pointer;" title="Acompanhamento semanal: programado ALCOA × NHL × cumprido">📈 Acomp. Semanal</button>
             <button onclick="window.abrirCalendarioPrev()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--blue);background:rgba(26,95,212,.08);font-size:12px;font-weight:700;color:var(--blue);cursor:pointer;" title="Calendário mensal de preventivas A/C">📅 Calendário</button>
             <button onclick="window.abrirDashPrev()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--blue);background:rgba(26,95,212,.08);font-size:12px;font-weight:700;color:var(--blue);cursor:pointer;" title="Dash de preventivas: realizado × pendente por mês">📊 Dash</button>
             <button onclick="window.carregarQuadroPreventivas()" style="display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);font-size:12px;font-weight:600;color:var(--text2);cursor:pointer;transition:all .15s;"
@@ -10633,6 +10634,220 @@ window.abrirCalendarioPrev  = abrirCalendarioPrev;
 window.fecharCalendarioPrev = fecharCalendarioPrev;
 window._calNav = _calNav; window._calHoje = _calHoje; window._calLetra = _calLetra; window._calForca = _calForca; window._calTog = _calTog; window._calDia = _calDia;
 
+// ══ ACOMPANHAMENTO SEMANAL (ALCOA × NHL × cumprido) ══
+var _sem = { seg:null, letra:'T', forca:'T', sit:'T', items:[], dues:[], pend:0, soNhl:[] };
+var _SEM_SIT = { ok:['Cumprida no prazo','#16a34a'], late:['Cumprida com atraso','#f59e0b'], miss:['Não cumprida','#ef4444'], prog:['Programada (a realizar)','#1a5fd4'], sem:['Sem OS NHL','#8791ad'] };
+function _semMon(d) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+function _semAdd(d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; }
+function _semBR(s) { return s ? String(s).split('-').reverse().slice(0, 2).join('/') : '—'; }
+function _semEsc(t) { return String(t == null ? '' : t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+
+async function _semCarregar() {
+  var snap = await getDocs(collection(db, 'servicos_historico'));
+  var docs = [], idx = {};
+  snap.forEach(function(d) {
+    var x = d.data();
+    if (!x.placa || !x.servicoId) return;
+    var k = x.placa + '::' + x.servicoId;
+    var da = String(x.dataProgramadaAlcoa || '').slice(0, 10);
+    var de = x.dataExecucao ? String(x.dataExecucao).slice(0, 10) : '';
+    var dn = String(x.dataProgramada || '').slice(0, 10) || ((x.os && !de) ? String(x.dataRegistro || '').slice(0, 10) : '');
+    if (da || dn || x.os || x.osAlcoa) docs.push({ id:d.id, key:k, placa:x.placa, servicoId:x.servicoId, oa:x.osAlcoa || '', da:da, on:x.os || '', dn:dn, de:de });
+    if (de) (idx[k] = idx[k] || []).push(de);
+  });
+  Object.keys(idx).forEach(function(k) { idx[k].sort(); });
+
+  var veic = {};
+  (typeof TODOS !== 'undefined' ? TODOS : []).forEach(function(v) { veic[v.placa] = v; });
+  var forcaDe = function(v) { return (typeof FROTA !== 'undefined') && FROTA.some(function(f){ return f.placa === v.placa; }) ? 'FROTA' : 'TERCEIRO'; };
+  var srvPor = {}; (_prevServicos || []).forEach(function(s) { srvPor[s.id] = s; });
+  var ok = function(v) { return v && v.ativo !== false && _prevEhPocos(v); };
+
+  // ── programações ALCOA: cada uma é cumprida pela própria data de execução ou pela 1ª execução do veículo (a partir de 10 dias antes da data)
+  var porKey = {};
+  docs.forEach(function(d) { if (d.da) (porKey[d.key] = porKey[d.key] || []).push(d); });
+  var items = [];
+  Object.keys(porKey).forEach(function(k) {
+    var lst = porKey[k].sort(function(a, b) { return a.da < b.da ? -1 : 1; });
+    var pool = (idx[k] || []).slice();
+    docs.forEach(function(d) { if (d.key === k && d.de) { var i = pool.indexOf(d.de); if (i >= 0) pool.splice(i, 1); } });
+    lst.forEach(function(d) {
+      var v = veic[d.placa], srv = srvPor[d.servicoId], L = srv ? _prevLetraSrv(srv) : '';
+      var ex = d.de;
+      if (!ex) {
+        var lim = _calIso(_semAdd(new Date(d.da + 'T12:00:00'), -10));
+        var i = pool.findIndex(function(e) { return e >= lim; });
+        if (i >= 0) ex = pool.splice(i, 1)[0];
+      }
+      if (!ok(v) || !L) return;
+      items.push({ id:d.id, key:k, placa:d.placa, nfr:v.nfr ? String(v.nfr).padStart(2,'0') : '', L:L, fr:forcaDe(v), srvId:d.servicoId, srvNome:srv.nome, oa:d.oa, da:d.da, on:d.on, dn:d.dn, ex:ex || '' });
+    });
+  });
+
+  // ── vencimentos: cada execução + ciclo (só conta se não houve nova execução antes de vencer)
+  var porAlcoa = {}; items.forEach(function(r) { (porAlcoa[r.key] = porAlcoa[r.key] || []).push(r); });
+  var osNhlAberta = {}; docs.forEach(function(d) { if (d.on && !d.de) osNhlAberta[d.key] = d.on; });
+  var dues = [], pend = 0;
+  (typeof TODOS !== 'undefined' ? TODOS : []).forEach(function(v) {
+    if (!ok(v)) return;
+    var fr = forcaDe(v);
+    _prevSrvsParaTipo(_prevTipoToCateg(v.tipo), fr).forEach(function(srv) {
+      var L = _prevLetraSrv(srv); if (!L) return;
+      var ciclo = parseInt(srv.ciclo) || 0; if (!ciclo) return;
+      var k = v.placa + '::' + srv.id, ex = idx[k] || [];
+      if (!ex.length) { pend++; return; }
+      ex.forEach(function(e, i) {
+        var ve = _calIso(_semAdd(new Date(e + 'T12:00:00'), ciclo));
+        var nx = ex[i + 1] || '';
+        if (nx && nx <= ve) return;
+        dues.push({ key:k, placa:v.placa, nfr:v.nfr ? String(v.nfr).padStart(2,'0') : '', L:L, fr:fr, srvId:srv.id, srvNome:srv.nome, ul:e, ve:ve, ex:nx, on:osNhlAberta[k] || '', alc:porAlcoa[k] || [] });
+      });
+    });
+  });
+  // programações só da NHL (sem data ALCOA)
+  var soNhl = docs.filter(function(d) { return !d.da && d.dn && veic[d.placa] && ok(veic[d.placa]); });
+  _sem.items = items; _sem.dues = dues; _sem.pend = pend; _sem.soNhl = soNhl;
+}
+
+async function abrirAcompSemanal() {
+  _sem.seg = _semMon(new Date());
+  document.getElementById('sem-prev-ov').style.display = 'flex';
+  document.getElementById('sem-prev-box').innerHTML = '<div style="padding:40px;text-align:center;color:var(--text3);">Carregando...</div>';
+  try { if (!_prevServicos) await carregarQuadroPreventivas(); await _semCarregar(); } catch(e) { console.error('[Acomp. semanal]', e); }
+  _semRender();
+}
+function fecharAcompSemanal() { document.getElementById('sem-prev-ov').style.display = 'none'; }
+function _semNav(n) { _sem.seg = n === 0 ? _semMon(new Date()) : _semAdd(_sem.seg, n * 7); _semRender(); }
+function _semSetL(v) { _sem.letra = v; _semRender(); }
+function _semSetF(v) { _sem.forca = v; _semRender(); }
+function _semSetS(v) { _sem.sit = (_sem.sit === v) ? 'T' : v; _semRender(); }
+
+function _semSit(r, hojeIso) {
+  if (r.ex) return r.ex <= r.da ? 'ok' : 'late';
+  if (r.da < hojeIso) return 'miss';
+  return r.on ? 'prog' : 'sem';
+}
+function _semPassa(r) { return (_sem.letra === 'T' || r.L === _sem.letra) && (_sem.forca === 'T' || r.fr === _sem.forca); }
+function _semItensSemana(seg) {
+  var a = _calIso(seg), b = _calIso(_semAdd(seg, 6));
+  return _sem.items.filter(function(r) { return r.da >= a && r.da <= b && _semPassa(r); });
+}
+
+function _semRender() {
+  var hojeIso = _calIso(new Date());
+  var seg = _sem.seg, a = _calIso(seg), b = _calIso(_semAdd(seg, 6));
+  var it = _semItensSemana(seg);
+  var N = it.length, nh = it.filter(function(r) { return r.on; }).length, cu = it.filter(function(r) { return r.ex; }).length;
+  var np = it.filter(function(r) { return r.ex && r.ex <= r.da; }).length;
+  var ad = N ? Math.round(cu * 100 / N) : 0, cA = it.filter(function(r) { return r.L === 'A'; }).length, cC = N - cA;
+  var soNhl = _sem.soNhl.filter(function(d) { return d.dn >= a && d.dn <= b; }).length;
+  var btn = function(txt, on, fn) { return '<button class="sm-pill' + (on ? ' on' : '') + '" onclick="' + fn + '">' + txt + '</button>'; };
+  var meses = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+
+  var h = '<div class="sm-head"><div style="font-family:\'Barlow Condensed\',sans-serif;font-size:19px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;">📈 Acompanhamento Semanal — Preventivas A e C</div>'
+    + '<div style="display:flex;gap:6px;align-items:center;margin-left:auto;flex-wrap:wrap;">'
+    + '<button class="sm-pill" onclick="window._semNav(-1)">‹</button>'
+    + '<div style="min-width:210px;text-align:center;font-weight:800;font-size:15px;">Semana ' + _semBR(a) + ' a ' + _semBR(b) + '/' + seg.getFullYear() + '</div>'
+    + '<button class="sm-pill" onclick="window._semNav(1)">›</button><button class="sm-pill" onclick="window._semNav(0)">Semana atual</button></div>'
+    + '<button onclick="window.fecharAcompSemanal()" style="background:none;border:none;cursor:pointer;color:var(--text3);font-size:20px;line-height:1;">✕</button></div>';
+
+  h += '<div class="sm-body"><div class="sm-bar">'
+    + btn('Todas', _sem.letra === 'T', "window._semSetL('T')") + btn('Preventiva A', _sem.letra === 'A', "window._semSetL('A')") + btn('Preventiva C', _sem.letra === 'C', "window._semSetL('C')")
+    + '<span class="sm-sep"></span>'
+    + btn('Frota + Terceiro', _sem.forca === 'T', "window._semSetF('T')") + btn('Frota', _sem.forca === 'FROTA', "window._semSetF('FROTA')") + btn('Terceiro', _sem.forca === 'TERCEIRO', "window._semSetF('TERCEIRO')")
+    + '</div>';
+
+  var corAd = ad >= 85 ? '#16a34a' : ad >= 60 ? '#f59e0b' : '#ef4444';
+  var K = [['#6366f1', N, 'Programado ALCOA', 'Preventiva A: <b>' + cA + '</b>', 'Preventiva C: <b>' + cC + '</b>'],
+           ['#1a5fd4', nh, 'Programado NHL (com OS NHL)', 'Cobertura: <b>' + (N ? Math.round(nh * 100 / N) : 0) + '%</b>', 'Sem OS NHL: <b>' + (N - nh) + '</b>'],
+           ['#16a34a', cu, 'Cumprido pela NHL', 'No prazo: <b>' + np + '</b>', 'Com atraso: <b>' + (cu - np) + '</b>'],
+           [corAd, ad + '%', 'Aderência (cumprido ÷ ALCOA)', 'Faltam cumprir: <b>' + (N - cu) + '</b>', 'Meta: <b>90%</b>']];
+  h += '<div class="sm-kpis">' + K.map(function(k) {
+    return '<div class="sm-k" style="--c:' + k[0] + '"><div class="n">' + k[1] + '</div><div class="l">' + k[2] + '</div><div class="d"><span>' + k[3] + '</span><span>' + k[4] + '</span></div></div>';
+  }).join('') + '</div>';
+  if (soNhl) h += '<div style="font-size:12px;color:var(--text3);margin-top:6px;">ℹ ' + soNhl + ' programação(ões) feita(s) só pela NHL nesta semana (sem data ALCOA) não entram nos números acima.</div>';
+
+  // dia a dia
+  var dn = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'], D = [], mx = 1;
+  for (var d = 0; d < 7; d++) {
+    var s = _calIso(_semAdd(seg, d));
+    var x = [s, it.filter(function(r) { return r.da === s; }).length, it.filter(function(r) { return r.dn === s; }).length, it.filter(function(r) { return r.ex === s; }).length];
+    D.push(x); mx = Math.max(mx, x[1], x[2], x[3]);
+  }
+  h += '<div class="sm-grid2"><div class="sm-card"><h3>Dia a dia da semana</h3>'
+    + '<div class="sm-leg"><span><i style="background:#6366f1"></i>Programado ALCOA</span><span><i style="background:#1a5fd4"></i>Programado NHL (data da OS NHL)</span><span><i style="background:#16a34a"></i>Cumprido NHL</span></div>'
+    + '<div class="sm-days">' + D.map(function(x, i) {
+        var hh = function(v) { return Math.round(v / mx * 120); };
+        return '<div class="sm-day' + (x[0] === hojeIso ? ' today' : '') + '"><div class="sm-cols">'
+          + '<div class="sm-col" style="height:' + hh(x[1]) + 'px;background:#6366f1"><b>' + x[1] + '</b></div>'
+          + '<div class="sm-col" style="height:' + hh(x[2]) + 'px;background:#1a5fd4"><b>' + x[2] + '</b></div>'
+          + '<div class="sm-col" style="height:' + hh(x[3]) + 'px;background:#16a34a"><b>' + x[3] + '</b></div></div><div class="sm-dl">' + dn[i] + ' ' + x[0].slice(8) + '</div></div>';
+      }).join('') + '</div></div>';
+  var F = [['Programado ALCOA', N, '#6366f1'], ['Com OS NHL', nh, '#1a5fd4'], ['Cumprido NHL', cu, '#16a34a'], ['No prazo', np, '#0d9488']];
+  h += '<div class="sm-card"><h3>Do programado ao cumprido</h3>' + F.map(function(f) {
+    return '<div class="sm-row"><div class="lab">' + f[0] + '</div><div class="trk"><div class="fil" style="width:' + (N ? Math.max(8, f[1] * 100 / N) : 8) + '%;background:' + f[2] + '">' + f[1] + '</div></div></div>';
+  }).join('') + '<div style="font-size:12px;color:var(--text3);margin-top:6px;">Cumprido = há execução registrada para a programação. “No prazo” = executada até a data programada pela ALCOA.</div></div></div>';
+
+  // evolução 8 semanas
+  var W = [], mw = 1;
+  for (var o = -7; o <= 0; o++) {
+    var sg = _semAdd(seg, o * 7), wi = _semItensSemana(sg), c2 = wi.filter(function(r) { return r.ex; }).length;
+    W.push([_calIso(sg), wi.length, c2]); mw = Math.max(mw, wi.length);
+  }
+  h += '<div class="sm-card" style="margin-top:12px;"><h3>Evolução — últimas 8 semanas (aderência = cumprido ÷ programado ALCOA)</h3><div class="sm-weeks">' + W.map(function(x) {
+    var p = x[1] ? Math.round(x[2] * 100 / x[1]) : 0, cc = p >= 85 ? '#16a34a' : p >= 60 ? '#f59e0b' : '#ef4444';
+    return '<div class="sm-wc"><div class="pc" style="color:' + (x[1] ? cc : 'var(--text3)') + '">' + (x[1] ? p + '%' : '—') + '</div><div class="sm-cols" style="height:90px;">'
+      + '<div class="sm-col" style="width:11px;height:' + Math.round(x[1] / mw * 85) + 'px;background:#6366f1"></div>'
+      + '<div class="sm-col" style="width:11px;height:' + Math.round(x[2] / mw * 85) + 'px;background:#16a34a"></div></div><div class="sm-dl">' + _semBR(x[0]) + '</div></div>';
+  }).join('') + '</div></div>';
+
+  // vencendo na semana sem ALCOA na semana
+  var V = _sem.dues.filter(function(r) { return r.ve >= a && r.ve <= b && _semPassa(r) && !r.alc.some(function(p) { return p.da >= a && p.da <= b; }); })
+                   .sort(function(x, y) { return x.ve < y.ve ? -1 : 1; });
+  var vSem = V.filter(function(r) { return !r.alc.length; }).length, vOutra = V.length - vSem;
+  var vVenc = V.filter(function(r) { return r.ve < hojeIso && !r.ex; }).length, vOs = V.filter(function(r) { return r.on; }).length;
+  var box = function(c, n, l) { return '<div style="border:1px solid var(--border);border-top:4px solid ' + c + ';border-radius:10px;padding:8px 14px;min-width:170px;"><div style="font-size:26px;font-weight:800;color:' + c + ';line-height:1;">' + n + '</div><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text2);margin-top:4px;">' + l + '</div></div>'; };
+  h += '<div class="sm-card" style="margin-top:12px;border-left:5px solid #ef4444;"><h3 style="color:#ef4444;">⚠ Vencendo na semana (cronograma) e NÃO programado pela ALCOA na semana</h3>'
+    + '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">' + box('#ef4444', V.length, 'Vencem na semana sem ALCOA na semana') + box('#8791ad', vSem, 'Sem nenhuma programação ALCOA') + box('#6366f1', vOutra, 'ALCOA programou em outra semana') + box('#f59e0b', vVenc, 'Vencidos sem execução') + box('#1a5fd4', vOs, 'Já têm OS NHL') + '</div>'
+    + '<div class="sm-sc" style="max-height:300px;"><table class="sm-t"><thead><tr><th>Veículo</th><th>Serv.</th><th>Última execução</th><th>Vence em</th><th>Prazo</th><th>Programação ALCOA</th><th>OS NHL</th><th>Situação</th></tr></thead><tbody>'
+    + (V.length ? V.map(function(r) {
+        var dd = Math.round((new Date(r.ve + 'T12:00:00') - new Date(hojeIso + 'T12:00:00')) / 864e5), late = dd < 0;
+        var near = r.alc.length ? r.alc.slice().sort(function(x, y) { return Math.abs(new Date(x.da) - new Date(r.ve)) - Math.abs(new Date(y.da) - new Date(r.ve)); })[0].da : '';
+        var sit = r.ex ? ['Executada em ' + _semBR(r.ex), '#16a34a'] : (near ? ['ALCOA em outra semana', '#6366f1'] : ['Sem programação ALCOA', '#ef4444']);
+        var prazo = r.ex ? '—' : (late ? 'vencido há ' + (-dd) + 'd' : dd === 0 ? 'vence hoje' : 'em ' + dd + 'd');
+        return '<tr onclick="window.abrirDetalhePrev(\'' + _semEsc(r.placa).replace(/'/g,'&#39;') + '\',\'' + _semEsc(r.srvId).replace(/'/g,'&#39;') + '\',\'' + _semEsc(r.srvNome).replace(/'/g,'&#39;') + '\')" style="cursor:pointer;">'
+          + '<td><b>' + (r.nfr ? r.nfr + ' · ' : '') + r.placa + '</b></td><td><span class="sm-lt">' + r.L + '</span></td><td>' + _semBR(r.ul) + '</td><td><b>' + _semBR(r.ve) + '</b></td>'
+          + '<td style="font-weight:800;color:' + (r.ex ? 'var(--text3)' : late ? '#ef4444' : dd <= 2 ? '#f59e0b' : 'var(--text2)') + ';">' + prazo + '</td>'
+          + '<td>' + (near ? _semBR(near) : '<span style="color:#ef4444;font-weight:700;">—</span>') + '</td><td>' + (r.on || '—') + '</td>'
+          + '<td><span class="sm-st" style="background:' + sit[1] + '">' + sit[0] + '</span></td></tr>';
+      }).join('') : '<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:16px;">Nada vencendo sem programação nesta semana 🎉</td></tr>')
+    + '</tbody></table></div><div style="font-size:12px;color:var(--text3);margin-top:8px;">Vencimento = execução + ciclo do plano. Veículos sem nenhuma execução registrada (' + _sem.pend + ' serviço(s)) não têm vencimento calculado e não entram aqui.</div></div>';
+
+  // detalhe da semana
+  var cnt = {}; it.forEach(function(r) { var s2 = _semSit(r, hojeIso); cnt[s2] = (cnt[s2] || 0) + 1; });
+  h += '<div class="sm-card" style="margin-top:12px;"><h3>Detalhe da semana (programações ALCOA)</h3><div style="margin-bottom:8px;display:flex;gap:6px;flex-wrap:wrap;">'
+    + Object.keys(_SEM_SIT).map(function(k) {
+        var on = _sem.sit === k;
+        return '<button class="sm-pill' + (on ? ' on' : '') + '" style="' + (on ? '' : 'border-color:' + _SEM_SIT[k][1] + ';color:' + _SEM_SIT[k][1]) + '" onclick="window._semSetS(\'' + k + '\')">' + _SEM_SIT[k][0] + ' · ' + (cnt[k] || 0) + '</button>';
+      }).join('')
+    + '</div><div class="sm-sc" style="max-height:420px;"><table class="sm-t"><thead><tr><th>Veículo</th><th>Serv.</th><th>OS ALCOA</th><th>Data ALCOA</th><th>OS NHL</th><th>Data NHL</th><th>Executada</th><th>Situação</th></tr></thead><tbody>'
+    + (function() {
+        var rows = it.filter(function(r) { return _sem.sit === 'T' || _semSit(r, hojeIso) === _sem.sit; }).sort(function(x, y) { return x.da < y.da ? -1 : x.da > y.da ? 1 : (x.placa < y.placa ? -1 : 1); });
+        if (!rows.length) return '<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:16px;">Nenhuma programação ALCOA nesta semana com os filtros atuais.</td></tr>';
+        return rows.map(function(r) {
+          var s3 = _semSit(r, hojeIso);
+          return '<tr onclick="window.abrirDetalhePrev(\'' + _semEsc(r.placa).replace(/'/g,'&#39;') + '\',\'' + _semEsc(r.srvId).replace(/'/g,'&#39;') + '\',\'' + _semEsc(r.srvNome).replace(/'/g,'&#39;') + '\')" style="cursor:pointer;">'
+            + '<td><b>' + (r.nfr ? r.nfr + ' · ' : '') + r.placa + '</b></td><td><span class="sm-lt">' + r.L + '</span></td><td>' + _semEsc(r.oa) + '</td><td>' + _semBR(r.da) + '</td>'
+            + '<td>' + (r.on ? _semEsc(r.on) : '<span style="color:#ef4444;font-weight:700;">—</span>') + '</td><td>' + _semBR(r.dn) + '</td><td>' + _semBR(r.ex) + '</td>'
+            + '<td><span class="sm-st" style="background:' + _SEM_SIT[s3][1] + '">' + _SEM_SIT[s3][0] + '</span></td></tr>';
+        }).join('');
+      })()
+    + '</tbody></table></div></div></div>';
+  document.getElementById('sem-prev-box').innerHTML = h;
+}
+window.abrirAcompSemanal = abrirAcompSemanal; window.fecharAcompSemanal = fecharAcompSemanal;
+window._semNav = _semNav; window._semSetL = _semSetL; window._semSetF = _semSetF; window._semSetS = _semSetS;
+
 window.carregarQuadroPreventivas = carregarQuadroPreventivas;
 window.toggleFiltroPrev          = toggleFiltroPrev;
 window.limparFiltroStatusPrev    = limparFiltroStatusPrev;
@@ -11746,6 +11961,51 @@ window._higToggleFiltro      = _higToggleFiltro;
 
   <div id="cal-prev-ov" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3300;align-items:stretch;justify-content:center;padding:0;" onclick="if(event.target===this)window.fecharCalendarioPrev()">
     <div id="cal-prev-box" style="background:var(--bg);width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;"></div>
+  </div>
+
+  <!-- ══ ACOMPANHAMENTO SEMANAL ══ -->
+  <style>
+    #sem-prev-box .sm-head{flex:none;padding:14px 18px;background:var(--bg3);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
+    #sem-prev-box .sm-body{flex:1;min-height:0;overflow:auto;padding:14px 18px 24px;}
+    #sem-prev-box .sm-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;}
+    #sem-prev-box .sm-pill{border:1px solid var(--border2,var(--border));background:var(--bg2);color:var(--text2);border-radius:20px;padding:6px 13px;font-weight:700;font-size:12px;cursor:pointer;}
+    #sem-prev-box .sm-pill.on{background:var(--blue);color:#fff;border-color:var(--blue);}
+    #sem-prev-box .sm-sep{width:1px;height:22px;background:var(--border);margin:0 4px;}
+    #sem-prev-box .sm-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;}
+    #sem-prev-box .sm-k{background:var(--bg2);border:1px solid var(--border);border-top:4px solid var(--c);border-radius:12px;padding:14px 16px;}
+    #sem-prev-box .sm-k .n{font-size:34px;font-weight:800;line-height:1;color:var(--c);}
+    #sem-prev-box .sm-k .l{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-top:6px;color:var(--text);}
+    #sem-prev-box .sm-k .d{font-size:12px;color:var(--text2);margin-top:8px;display:flex;justify-content:space-between;border-top:1px solid var(--border);padding-top:6px;}
+    #sem-prev-box .sm-grid2{display:grid;grid-template-columns:1.25fr 1fr;gap:12px;margin-top:12px;}
+    #sem-prev-box .sm-card{background:var(--bg2);border:1px solid var(--border);border-radius:12px;padding:14px 16px;}
+    #sem-prev-box .sm-card h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);}
+    #sem-prev-box .sm-leg{display:flex;gap:14px;font-size:12px;color:var(--text2);margin-bottom:8px;flex-wrap:wrap;}
+    #sem-prev-box .sm-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;}
+    #sem-prev-box .sm-days{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:170px;}
+    #sem-prev-box .sm-day{display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;}
+    #sem-prev-box .sm-cols{display:flex;gap:3px;align-items:flex-end;height:135px;}
+    #sem-prev-box .sm-col{width:15px;border-radius:4px 4px 0 0;position:relative;min-height:2px;}
+    #sem-prev-box .sm-col b{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--text);}
+    #sem-prev-box .sm-dl{font-size:11px;color:var(--text3);margin-top:6px;font-weight:700;}
+    #sem-prev-box .sm-day.today .sm-dl{color:#f59e0b;}
+    #sem-prev-box .sm-row{display:flex;align-items:center;gap:10px;margin:9px 0;}
+    #sem-prev-box .sm-row .lab{width:150px;font-size:12px;font-weight:700;color:var(--text);}
+    #sem-prev-box .sm-row .trk{flex:1;background:var(--bg3);border-radius:6px;height:22px;overflow:hidden;}
+    #sem-prev-box .sm-row .fil{height:100%;border-radius:6px;display:flex;align-items:center;padding-left:8px;color:#fff;font-weight:800;font-size:12px;min-width:30px;}
+    #sem-prev-box .sm-weeks{display:grid;grid-template-columns:repeat(8,1fr);gap:8px;align-items:end;height:150px;}
+    #sem-prev-box .sm-wc{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;}
+    #sem-prev-box .sm-wc .pc{font-size:11px;font-weight:800;margin-bottom:4px;}
+    #sem-prev-box .sm-sc{overflow:auto;}
+    #sem-prev-box .sm-t{width:100%;border-collapse:collapse;font-size:13px;}
+    #sem-prev-box .sm-t th{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--bg2);}
+    #sem-prev-box .sm-t td{padding:8px;border-bottom:1px solid var(--border);color:var(--text);}
+    #sem-prev-box .sm-t tr:hover td{background:rgba(99,102,241,.07);}
+    #sem-prev-box .sm-st{display:inline-block;border-radius:5px;padding:2px 9px;font-size:11px;font-weight:800;color:#fff;white-space:nowrap;}
+    #sem-prev-box .sm-lt{display:inline-block;border-radius:4px;background:var(--bg3);padding:1px 7px;font-weight:800;font-size:12px;}
+    @media(max-width:900px){#sem-prev-box .sm-kpis{grid-template-columns:1fr 1fr;}#sem-prev-box .sm-grid2{grid-template-columns:1fr;}}
+  </style>
+  <div id="sem-prev-ov" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3300;align-items:stretch;justify-content:center;padding:0;" onclick="if(event.target===this)window.fecharAcompSemanal()">
+    <div id="sem-prev-box" style="background:var(--bg);width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;"></div>
   </div>
 
   <!-- ══ IMPORTAR PROGRAMAÇÃO ALCOA ══ -->
