@@ -10804,23 +10804,21 @@ function _semRender() {
   // vencendo na semana sem ALCOA na semana
   var V = _sem.dues.filter(function(r) { return r.ve >= a && r.ve <= b && _semPassa(r) && !r.alc.some(function(p) { return p.da >= a && p.da <= b; }); })
                    .sort(function(x, y) { return x.ve < y.ve ? -1 : 1; });
-  var vSem = V.filter(function(r) { return !r.alc.length; }).length, vOutra = V.length - vSem;
   var vVenc = V.filter(function(r) { return r.ve < hojeIso && !r.ex; }).length, vOs = V.filter(function(r) { return r.on; }).length;
   var box = function(c, n, l) { return '<div style="border:1px solid var(--border);border-top:4px solid ' + c + ';border-radius:10px;padding:8px 14px;min-width:170px;"><div style="font-size:26px;font-weight:800;color:' + c + ';line-height:1;">' + n + '</div><div style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--text2);margin-top:4px;">' + l + '</div></div>'; };
   h += '<div class="sm-card" style="margin-top:12px;border-left:5px solid #ef4444;"><h3 style="color:#ef4444;">⚠ Vencendo na semana (cronograma) e NÃO programado pela ALCOA na semana</h3>'
-    + '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">' + box('#ef4444', V.length, 'Vencem na semana sem ALCOA na semana') + box('#8791ad', vSem, 'Sem nenhuma programação ALCOA') + box('#6366f1', vOutra, 'ALCOA programou em outra semana') + box('#f59e0b', vVenc, 'Vencidos sem execução') + box('#1a5fd4', vOs, 'Já têm OS NHL') + '</div>'
-    + '<div class="sm-sc" style="max-height:300px;"><table class="sm-t"><thead><tr><th>Veículo</th><th>Serv.</th><th>Última execução</th><th>Vence em</th><th>Prazo</th><th>Programação ALCOA</th><th>OS NHL</th><th>Situação</th></tr></thead><tbody>'
+    + '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">' + box('#ef4444', V.length, 'Vencem na semana sem ALCOA na semana') + box('#f59e0b', vVenc, 'Vencidos sem execução') + box('#1a5fd4', vOs, 'Já têm OS NHL') + '</div>'
+    + '<div class="sm-sc" style="max-height:300px;"><table class="sm-t"><thead><tr><th>Veículo</th><th>Serv.</th><th>Última execução</th><th>Vence em</th><th>Prazo</th><th>OS NHL</th><th>Situação</th></tr></thead><tbody>'
     + (V.length ? V.map(function(r) {
         var dd = Math.round((new Date(r.ve + 'T12:00:00') - new Date(hojeIso + 'T12:00:00')) / 864e5), late = dd < 0;
-        var near = r.alc.length ? r.alc.slice().sort(function(x, y) { return Math.abs(new Date(x.da) - new Date(r.ve)) - Math.abs(new Date(y.da) - new Date(r.ve)); })[0].da : '';
-        var sit = r.ex ? ['Executada em ' + _semBR(r.ex), '#16a34a'] : (near ? ['ALCOA em outra semana', '#6366f1'] : ['Sem programação ALCOA', '#ef4444']);
+        var sit = r.ex ? ['Executada em ' + _semBR(r.ex), '#16a34a'] : ['Sem programação ALCOA na semana', '#ef4444'];
         var prazo = r.ex ? '—' : (late ? 'vencido há ' + (-dd) + 'd' : dd === 0 ? 'vence hoje' : 'em ' + dd + 'd');
         return '<tr onclick="window.abrirDetalhePrev(\'' + _semEsc(r.placa).replace(/'/g,'&#39;') + '\',\'' + _semEsc(r.srvId).replace(/'/g,'&#39;') + '\',\'' + _semEsc(r.srvNome).replace(/'/g,'&#39;') + '\')" style="cursor:pointer;">'
           + '<td><b>' + (r.nfr ? r.nfr + ' · ' : '') + r.placa + '</b></td><td><span class="sm-lt">' + r.L + '</span></td><td>' + _semBR(r.ul) + '</td><td><b>' + _semBR(r.ve) + '</b></td>'
           + '<td style="font-weight:800;color:' + (r.ex ? 'var(--text3)' : late ? '#ef4444' : dd <= 2 ? '#f59e0b' : 'var(--text2)') + ';">' + prazo + '</td>'
-          + '<td>' + (near ? _semBR(near) : '<span style="color:#ef4444;font-weight:700;">—</span>') + '</td><td>' + (r.on || '—') + '</td>'
+          + '<td>' + (r.on || '—') + '</td>'
           + '<td><span class="sm-st" style="background:' + sit[1] + '">' + sit[0] + '</span></td></tr>';
-      }).join('') : '<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:16px;">Nada vencendo sem programação nesta semana 🎉</td></tr>')
+      }).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--text3);padding:16px;">Nada vencendo sem programação nesta semana 🎉</td></tr>')
     + '</tbody></table></div><div style="font-size:12px;color:var(--text3);margin-top:8px;">Vencimento = execução + ciclo do plano. Veículos sem nenhuma execução registrada (' + _sem.pend + ' serviço(s)) não têm vencimento calculado e não entram aqui.</div></div>';
 
   // detalhe da semana
