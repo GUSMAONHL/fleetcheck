@@ -10931,7 +10931,9 @@ async function _prevImprimirForm(placa, servicoId) {
     // caixa "Número OS": x 162.2–301.4, topo 90.3–117.5 · linha "Veículo/ Placa": a partir de x 416, topo ~96
     var os = String(prog.osAlcoa), tw = fonte.widthOfTextAtSize(os, 17);
     pg.drawText(os, { x:(162.2 + 301.4) / 2 - tw / 2, y:H - 109.2, size:17, font:fonte });
-    pg.drawText(String(placa), { x:416, y:H - 96.2, size:12, font:fonte });
+    var vv = (typeof TODOS !== 'undefined' ? TODOS : []).find(function(x){ return x.placa === placa; });
+    var rotulo = (vv && vv.nfr ? String(vv.nfr).padStart(2, '0') + ' - ' : '') + String(placa);   // ex.: 09 - DCU4I05
+    pg.drawText(rotulo, { x:416, y:H - 96.2, size:12, font:fonte });
     var url = URL.createObjectURL(new Blob([await pdf.save()], { type:'application/pdf' }));
     if (win) win.location.href = url; else window.open(url, '_blank');
   } catch(e) {
