@@ -9361,7 +9361,10 @@ function _prevRenderCorpo() {
                 +   '<div style="display:flex;gap:6px;margin-top:2px;"><button onclick="event.stopPropagation();window._prevExecutarProg(\''+placaEsc+'\',\''+srvIdEsc+'\')" '
                 +   'style="font-size:12px;font-weight:800;background:#fff;border:none;color:#4338ca;border-radius:6px;padding:5px 12px;cursor:pointer;">✓ Executar</button>'
                 +   '<button onclick="event.stopPropagation();window._prevEditarProg(\''+placaEsc+'\',\''+srvIdEsc+'\')" title="Incluir/editar OS NHL, OS ALCOA e datas" '
-                +   'style="font-size:12px;font-weight:800;background:rgba(255,255,255,.24);border:none;color:#fff;border-radius:6px;padding:5px 12px;cursor:pointer;">✏ OS</button></div>'
+                +   'style="font-size:12px;font-weight:800;background:rgba(255,255,255,.24);border:none;color:#fff;border-radius:6px;padding:5px 12px;cursor:pointer;">✏ OS</button>'
+                +   (c.prog.osAlcoa ? '<button onclick="event.stopPropagation();window._prevImprimirForm(\''+placaEsc+'\',\''+srvIdEsc+'\')" title="Imprimir o formulário do técnico com a OS ALCOA e a placa preenchidas" '
+                +   'style="font-size:12px;font-weight:800;background:rgba(255,255,255,.24);border:none;color:#fff;border-radius:6px;padding:5px 12px;cursor:pointer;">🖨 Formulário</button>' : '')
+                +   '</div>'
                 + '</div>'
                 + '</div>';
             }
@@ -10898,6 +10901,46 @@ function _semRender() {
 }
 window.abrirAcompSemanal = abrirAcompSemanal; window.fecharAcompSemanal = fecharAcompSemanal;
 window._semNav = _semNav; window._semSetL = _semSetL; window._semSetF = _semSetF; window._semSetS = _semSetS;
+
+// ══ IMPRIMIR FORMULÁRIO DO TÉCNICO (PDF original + OS ALCOA e placa) ══
+var _PDFLIB_URL = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+function _prevCarregarPdfLib() {
+  return new Promise(function(res, rej) {
+    if (window.PDFLib) return res(window.PDFLib);
+    var sc = document.createElement('script');
+    sc.src = _PDFLIB_URL;
+    sc.onload = function() { window.PDFLib ? res(window.PDFLib) : rej(new Error('pdf-lib não carregou')); };
+    sc.onerror = function() { rej(new Error('não foi possível carregar a biblioteca de PDF')); };
+    document.head.appendChild(sc);
+  });
+}
+async function _prevImprimirForm(placa, servicoId) {
+  var key = placa + '::' + servicoId;
+  var prog = _prevProg[key];
+  var srv = (_prevServicos || []).find(function(s){ return s.id === servicoId; });
+  var L = srv ? _prevLetraSrv(srv) : '';
+  if (!prog || !prog.osAlcoa || !L) { showToast('Este card não tem OS ALCOA programada.'); return; }
+  var win = window.open('', '_blank');   // abre já no clique (evita bloqueio de pop-up)
+  try {
+    var PL = await _prevCarregarPdfLib();
+    var resp = await fetch('formularios/Preventiva_' + L + '_Cavalo.pdf', { cache:'no-cache' });
+    if (!resp.ok) throw new Error('formulário da Preventiva ' + L + ' não encontrado (' + resp.status + ')');
+    var pdf = await PL.PDFDocument.load(await resp.arrayBuffer());
+    var fonte = await pdf.embedFont(PL.StandardFonts.HelveticaBold);
+    var pg = pdf.getPages()[0], H = pg.getHeight();
+    // caixa "Número OS": x 162.2–301.4, topo 90.3–117.5 · linha "Veículo/ Placa": a partir de x 416, topo ~96
+    var os = String(prog.osAlcoa), tw = fonte.widthOfTextAtSize(os, 17);
+    pg.drawText(os, { x:(162.2 + 301.4) / 2 - tw / 2, y:H - 109.2, size:17, font:fonte });
+    pg.drawText(String(placa), { x:416, y:H - 96.2, size:12, font:fonte });
+    var url = URL.createObjectURL(new Blob([await pdf.save()], { type:'application/pdf' }));
+    if (win) win.location.href = url; else window.open(url, '_blank');
+  } catch(e) {
+    if (win) win.close();
+    console.error('[Formulário]', e);
+    showToast('Erro ao gerar o formulário: ' + (e && e.message ? e.message : e));
+  }
+}
+window._prevImprimirForm = _prevImprimirForm;
 
 window.carregarQuadroPreventivas = carregarQuadroPreventivas;
 window.toggleFiltroPrev          = toggleFiltroPrev;
