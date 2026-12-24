@@ -10749,7 +10749,7 @@ function fecharAcompSemanal() { document.getElementById('sem-prev-ov').style.dis
 function _semNav(n) { _sem.seg = n === 0 ? _semMon(new Date()) : _semAdd(_sem.seg, n * 7); _semRender(); }
 function _semSetL(v) { _sem.letra = v; _semRender(); }
 function _semSetF(v) { _sem.forca = v; _semRender(); }
-function _semSetLst(k) { _sem.lst = k; _semRender(); }
+function _semSetLst(k) { _sem.lst = (_sem.lst === k) ? 'naoexec' : k; _semRender(); }   // clicar de novo desmarca
 function _semSetS(v) { _sem.sit = (_sem.sit === v) ? 'T' : v; _semRender(); }
 
 function _semSit(r, hojeIso) {
@@ -10793,8 +10793,8 @@ function _semRender() {
   // listas clicáveis a partir das linhas dos cards
   var nhlAll = it.filter(function(r) { return r.on; }).concat(so);
   var LST = {
-    naoexec: ['Programadas e não executadas (ALCOA ou NHL)', it.concat(so).filter(function(r) { return !r.ex; })],
-    a_nreal: ['ALCOA · não realizadas', it.filter(function(r) { return !r.ex; })],
+    naoexec: ['Programadas e não executadas (ALCOA ou NHL)', nhlAll.filter(function(r) { return !r.ex; })],
+    a_nreal: ['ALCOA · programadas e não realizadas', it.filter(function(r) { return r.on && !r.ex; })],
     n_nreal: ['NHL · não realizadas', nhlAll.filter(function(r) { return !r.ex; })],
     a_prog:  ['ALCOA · NHL já programou', it.filter(function(r) { return r.on; })],
     a_nprog: ['ALCOA · NHL ainda não programou', it.filter(function(r) { return !r.on; })],
@@ -10806,6 +10806,7 @@ function _semRender() {
     n_praz:  ['NHL · realizadas no prazo', nhlAll.filter(function(r) { return r.ex && r.ex <= r.dn; })]
   };
   if (!LST[_sem.lst]) _sem.lst = 'naoexec';
+  var aNreal = LST.a_nreal[1].length;
   var qr = function(key, nm, sub, t, p, c) {
     return '<div class="qr' + (_sem.lst === key ? ' sel' : '') + '" onclick="window._semSetLst(\'' + key + '\')" title="Ver a lista"><div class="nm">' + nm + '<small>' + sub + '</small></div><div class="tt" style="color:' + c + '">' + t + '</div><div class="pc" style="background:' + c + '">' + p + '%</div></div>';
   };
@@ -10817,13 +10818,13 @@ function _semRender() {
         qr('a_prog', 'Programadas', 'NHL já programou · % do total', nh, pct(nh, N), '#1a5fd4'),
         qr('a_nprog', 'Não programadas', 'NHL ainda não programou · % do total', N - nh, pct(N - nh, N), '#ef4444'),
         qr('a_real', 'Realizadas', '% do programado ALCOA', cu, pct(cu, N), '#16a34a'),
-        qr('a_nreal', 'Não realizadas', 'programadas e não executadas · % do total', N - cu, pct(N - cu, N), '#b91c1c'),
+        qr('a_nreal', 'Não realizadas', 'programadas e não executadas · % das programadas', aNreal, pct(aNreal, nh), '#b91c1c'),
         qr('a_praz', 'No prazo', '% das realizadas', np, pct(np, cu), '#0d9488')])
     + card('#1a5fd4', 'PROGRAMAÇÃO NHL', totNhl, 'tudo que a NHL programou na semana', [
         qr('n_atende', 'Programadas', 'atende programação ALCOA · % do total', nh, pct(nh, totNhl), '#6366f1'),
         qr('n_so', 'Não programadas', 'só NHL, ALCOA não mandou · % do total', so.length, pct(so.length, totNhl), '#f59e0b'),
         qr('n_real', 'Realizadas', '% do programado NHL', nhlEx, pct(nhlEx, totNhl), '#16a34a'),
-        qr('n_nreal', 'Não realizadas', 'programadas e não executadas · % do total', totNhl - nhlEx, pct(totNhl - nhlEx, totNhl), '#b91c1c'),
+        qr('n_nreal', 'Não realizadas', 'programadas e não executadas · % do programado', totNhl - nhlEx, pct(totNhl - nhlEx, totNhl), '#b91c1c'),
         qr('n_praz', 'No prazo', '% das realizadas', nhlNp, pct(nhlNp, nhlEx), '#0d9488')])
     + '</div>';
 
